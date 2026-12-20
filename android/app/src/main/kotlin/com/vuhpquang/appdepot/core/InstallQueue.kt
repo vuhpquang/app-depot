@@ -15,7 +15,8 @@ sealed interface InstallProgress {
 
 sealed interface InstallOutcome {
     data class Success(val version: String) : InstallOutcome
-    data class Failed(val message: String) : InstallOutcome
+    /** [reason]: a short stable code for analytics (Pulse `app_install_failed`), never user content. */
+    data class Failed(val message: String, val reason: String = "failed") : InstallOutcome
     data object NeedsUserAction : InstallOutcome
     data object NeedsPermission : InstallOutcome
 }

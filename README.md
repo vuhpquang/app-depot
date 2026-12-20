@@ -17,6 +17,12 @@ export JAVA_HOME=/Users/quangvu/Library/Java/JavaVirtualMachines/corretto-17.0.1
 Release builds are signed with the key in `~/.config/app-depot-signing/` (create it once with
 `android/scripts/make-keystore.sh`); without it release falls back to the debug key.
 
+## Privacy
+
+The Android app sends anonymous usage data (app launches, updates, the features you use, and which
+apps you install or update through it) to `pulse.vuhpquang.com`, with a random install id: no names,
+no content, and no IP address is stored. Turn it off in Settings → Updates → "Share anonymous usage data".
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

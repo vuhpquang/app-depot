@@ -13,6 +13,8 @@ import com.vuhpquang.appdepot.core.InstallProgress
 import com.vuhpquang.appdepot.core.SELF_SLUG
 import com.vuhpquang.appdepot.core.VerifyResult
 import com.vuhpquang.appdepot.core.claimable
+import com.vuhpquang.appdepot.core.installFailedProps
+import com.vuhpquang.appdepot.core.installProps
 import com.vuhpquang.appdepot.core.runInstallQueue
 import com.vuhpquang.appdepot.core.selfMayStart
 import com.vuhpquang.appdepot.core.safeFileSegment
@@ -40,6 +42,8 @@ class InstallCoordinator(
     private val events: EventSink,
     private val installed: InstalledApps = InstalledApps(context),
     private val downloader: ApkDownloader = ApkDownloader("AppDepot-Android"),
+    /** Analytics hook (Pulse): `app_install` / `app_install_failed` with the catalog slug, never content. */
+    private val onResult: (name: String, props: Map<String, Any?>) -> Unit = { _, _ -> },
 ) {
     val installer = ApkInstaller(context)
     private companion object { const val SELF_POLL_MS = 400L }
@@ -144,13 +148,13 @@ class InstallCoordinator(
             throw e
         } catch (e: Exception) {
             Log.w("InstallCoordinator", "Install of ${app.slug} crashed", e)
-            return finish(app, null, InstallOutcome.Failed("Something went wrong installing ${app.name}. Try again."))
+            return finish(app, null, InstallOutcome.Failed("Something went wrong installing ${app.name}. Try again.", "crashed"))
         }
     }
 
     private suspend fun runOneUnsafe(app: CatalogApp, interactive: Boolean): InstallOutcome {
         val release = app.latest
-        if (release == null) return finish(app, null, InstallOutcome.Failed("${app.name} has no release to install."))
+        if (release == null) return finish(app, null, InstallOutcome.Failed("${app.name} has no release to install.", "no_release"))
         val fromVersion = installed.versionOf(app.appId)
         // A second request queued behind the first one: the work is already done.
         if (fromVersion == release.version) {
@@ -177,16 +181,16 @@ class InstallCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DamagedDownloadException) {
-                return finish(app, fromVersion, InstallOutcome.Failed("The download was damaged. Try again."))
+                return finish(app, fromVersion, InstallOutcome.Failed("The download was damaged. Try again.", "damaged"))
             } catch (e: Exception) {
-                return finish(app, fromVersion, InstallOutcome.Failed("The download failed. Check the connection and try again."))
+                return finish(app, fromVersion, InstallOutcome.Failed("The download failed. Check the connection and try again.", "download_failed"))
             }
             set(app.slug, InstallProgress.Verifying)
             if (verifyDownload(file, release.size, release.sha256) != VerifyResult.Ok) {
-                return finish(app, fromVersion, InstallOutcome.Failed("The download was damaged. Try again."))
+                return finish(app, fromVersion, InstallOutcome.Failed("The download was damaged. Try again.", "verify_failed"))
             }
             if (fromVersion == null && !signerMatches(installer.apkSignerSha256(file.path), app.signer)) {
-                return finish(app, fromVersion, InstallOutcome.Failed("This file isn't signed like ${app.name}. It wasn't installed."))
+                return finish(app, fromVersion, InstallOutcome.Failed("This file isn't signed like ${app.name}. It wasn't installed.", "signer_mismatch"))
             }
             set(app.slug, InstallProgress.Installing)
             val outcome = when (val o = installer.install(file, app.appId, app.name, interactive)) {
@@ -211,10 +215,12 @@ class InstallCoordinator(
                     else -> "update"
                 }
                 events.record(DepotEvent(type, app.slug, from, outcome.version))
+                onResult("app_install", installProps(app.slug, outcome.version, from))
             }
             is InstallOutcome.Failed -> {
                 set(app.slug, InstallProgress.Failed(outcome.message))
                 events.record(DepotEvent("install_failed", app.slug, from, to, outcome.message.take(2000)))
+                onResult("app_install_failed", installFailedProps(app.slug, to, outcome.reason))
             }
             InstallOutcome.NeedsUserAction -> set(app.slug, InstallProgress.NeedsUserAction)
             InstallOutcome.NeedsPermission -> set(app.slug, InstallProgress.NeedsPermission)

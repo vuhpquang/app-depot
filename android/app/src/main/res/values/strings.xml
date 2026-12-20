@@ -103,6 +103,8 @@
     <string name="auto_check_summary">Every 6 hours</string>
     <string name="auto_install">Install updates automatically</string>
     <string name="auto_install_summary">Only while automatic checks are on</string>
+    <string name="share_usage">Share anonymous usage data</string>
+    <string name="share_usage_summary">Sends app launches, updates and the features you use to pulse.vuhpquang.com. No names or content, and no IP address is stored.</string>
     <string name="last_checked">Last checked %1$s</string>
     <string name="just_now">just now</string>
     <string name="last_checked_never">Not checked yet</string>

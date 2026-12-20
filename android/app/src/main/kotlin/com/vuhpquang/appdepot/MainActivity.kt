@@ -32,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vuhpquang.appdepot.ui.AppDepotViewModel
 import com.vuhpquang.appdepot.ui.AppDetailScreen
+import com.vuhpquang.appdepot.ui.Features
 import com.vuhpquang.appdepot.ui.HistoryScreen
 import com.vuhpquang.appdepot.ui.HomeScreen
 import com.vuhpquang.appdepot.ui.ReleaseNotes
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as AppDepotApplication).pulse.launched()
         askForNotificationsOnce()
         enableEdgeToEdge()
         setContent {
@@ -57,9 +59,9 @@ class MainActivity : ComponentActivity() {
                         composable("home") {
                             HomeScreen(
                                 vm,
-                                onOpenApp = { nav.navigate("app/$it") },
-                                onSettings = { nav.navigate("settings") },
-                                onHistory = { nav.navigate("history") },
+                                onOpenApp = { vm.feature(Features.APP_DETAIL); nav.navigate("app/$it") },
+                                onSettings = { vm.feature(Features.SETTINGS); nav.navigate("settings") },
+                                onHistory = { vm.feature(Features.HISTORY); nav.navigate("history") },
                             )
                         }
                         composable("app/{slug}", arguments = listOf(navArgument("slug") { type = NavType.StringType })) { entry ->
@@ -98,7 +100,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        (application as AppDepotApplication).foreground = false
+        val app = application as AppDepotApplication
+        app.foreground = false
+        if (!isChangingConfigurations) app.pulse.onBackground()
         super.onStop()
     }
 

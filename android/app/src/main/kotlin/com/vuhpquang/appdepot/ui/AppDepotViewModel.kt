@@ -85,7 +85,22 @@ data class SettingsUi(
     val serverUrl: String? = null,
     /** Wallpaper colours (Material You) instead of depot green. */
     val dynamicColor: Boolean = false,
+    /** Pulse: anonymous usage analytics. */
+    val shareUsage: Boolean = true,
 )
+
+/** `feature_opened` ids: short, stable, snake_case. Dashboards group by them, so rename only on purpose. */
+object Features {
+    const val APP_DETAIL = "app_detail"
+    const val HISTORY = "history"
+    const val SETTINGS = "settings"
+    const val SEARCH = "search"
+    const val PAIRING = "pairing"
+    const val UPDATE_ALL = "update_all"
+    const val ALL_PLATFORMS = "all_platforms"
+    const val UNINSTALL = "uninstall"
+    const val WHATS_NEW = "whats_new"
+}
 
 enum class PairError { BadCode, Failed }
 
@@ -293,6 +308,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     fun updateAll() {
         val apps = home.value.updatable.map { it.app }
         if (apps.isEmpty() || home.value.busy) return
+        feature(Features.UPDATE_ALL)
         updatingAll.value = true
         app.scope.launch {
             try {
@@ -324,6 +340,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     fun uninstallIntent(slug: String): Intent? {
         if (slug == SELF_SLUG) return null
         val a = localApp(slug) ?: return null
+        feature(Features.UNINSTALL)
         return Intent(Intent.ACTION_DELETE, Uri.parse("package:${a.appId}"))
     }
 
@@ -363,6 +380,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
 
     fun setFilter(filter: PlatformFilter) {
         settings.platformFilter = filter.key
+        if (filter == PlatformFilter.All && view.value.filter != PlatformFilter.All) feature(Features.ALL_PLATFORMS)
         view.update { it.copy(filter = filter) }
     }
 
@@ -393,6 +411,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
         deviceName = deviceName(),
         serverUrl = if (isDebuggable) app.baseUrl else null,
         dynamicColor = settings.dynamicColor,
+        shareUsage = settings.shareUsage,
     )
 
     private fun deviceName() = "${Build.MANUFACTURER} ${Build.MODEL}"
@@ -472,6 +491,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
 
     /** About → What's New: the running version's notes, or null when the catalog has none. */
     fun showWhatsNew(): Boolean {
+        feature(Features.WHATS_NEW)
         val notes = selfReleaseForRunningVersion()?.notes?.takeIf { it.isNotBlank() } ?: return false
         _whatsNew.value = WhatsNew(app.versionName, notes)
         return true
@@ -479,6 +499,16 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
 
     fun dismissWhatsNew() {
         _whatsNew.value = null
+    }
+
+    // --- Usage analytics (Pulse) ---------------------------------------------------------------
+
+    /** `feature_opened` with a stable id from [Features]; nothing when sharing is off. */
+    fun feature(id: String) = app.pulse.feature(id)
+
+    fun setShareUsage(on: Boolean) {
+        app.pulse.setEnabled(on)
+        _settings.update { it.copy(shareUsage = on) }
     }
 
     companion object {

@@ -121,6 +121,7 @@ fun SettingsScreen(vm: AppDepotViewModel, onBack: () -> Unit) {
                         }
                     }
                 },
+                { SwitchRow(stringResource(R.string.share_usage), stringResource(R.string.share_usage_summary), s.shareUsage, true, vm::setShareUsage) },
             )
             Section(
                 stringResource(R.string.section_appearance),
@@ -195,7 +196,7 @@ private fun ConnectionBlock(s: SettingsUi, vm: AppDepotViewModel) {
     Column(pad, verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
         Text(stringResource(R.string.connect_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!entering) {
-            FilledTonalButton({ entering = true }, Modifier.heightIn(min = DepotTokens.TouchMin)) { Text(stringResource(R.string.connect)) }
+            FilledTonalButton({ entering = true; vm.feature(Features.PAIRING) }, Modifier.heightIn(min = DepotTokens.TouchMin)) { Text(stringResource(R.string.connect)) }
         } else {
             val ready = code.length == PAIR_CODE_LENGTH && !s.pairing
             OutlinedTextField(

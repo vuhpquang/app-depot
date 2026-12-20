@@ -12,6 +12,7 @@ import com.vuhpquang.appdepot.android.History
 import com.vuhpquang.appdepot.android.InstallCoordinator
 import com.vuhpquang.appdepot.android.InstalledApps
 import com.vuhpquang.appdepot.android.Pairing
+import com.vuhpquang.appdepot.android.PulseReporter
 import com.vuhpquang.appdepot.android.Settings
 import com.vuhpquang.appdepot.core.DepotEvent
 import com.vuhpquang.appdepot.core.SELF_SLUG
@@ -56,8 +57,13 @@ class AppDepotApplication : Application() {
     val catalog: CatalogRepository by lazy { CatalogRepository(this) { baseUrl } }
     val installedApps: InstalledApps by lazy { InstalledApps(this) }
 
+    /** Anonymous usage analytics (Pulse); separate from the catalog's device events above. */
+    val pulse: PulseReporter by lazy { PulseReporter(this, scope, settings, api, versionName, versionCode, isDebuggable) }
+
     /** Process-wide: installs outlive any screen. */
-    val coordinator: InstallCoordinator by lazy { InstallCoordinator(this, history, installedApps) }
+    val coordinator: InstallCoordinator by lazy {
+        InstallCoordinator(this, history, installedApps, onResult = { name, props -> pulse.track(name, props) })
+    }
 
     /** Debug builds only: files/pretend.txt lines `slug=version` override an installed version. */
     fun readPretend(): Map<String, String> {
@@ -68,6 +74,7 @@ class AppDepotApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        pulse.start()
         if (settings.autoCheck) BackgroundScheduler.schedule(this)
         DownloadNotifier(this) { catalog.cached() }.start(scope, coordinator.progress)
         scope.launch {

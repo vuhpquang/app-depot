@@ -132,7 +132,7 @@ fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: (
                         }
                     },
                     actions = {
-                        IconButton({ searching = true }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
+                        IconButton({ searching = true; vm.feature(Features.SEARCH) }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
                         SortMenu(ui.sort, vm::setSort)
                         MoreMenu(ui.layout, vm::setLayout, onHistory, onSettings)
                     },

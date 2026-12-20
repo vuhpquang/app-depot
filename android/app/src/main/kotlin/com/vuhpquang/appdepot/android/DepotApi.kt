@@ -17,8 +17,11 @@ const val DEPOT_BASE_URL = "https://vuhpquang.com"
 class DepotApi(private val baseUrl: () -> String, private val versionName: String) {
     private data class Reply(val status: Int, val body: String)
 
-    private suspend fun post(path: String, json: String, bearer: String?): Reply = withContext(Dispatchers.IO) {
-        val conn = URL("${baseUrl().trimEnd('/')}$path").openConnection() as HttpURLConnection
+    private suspend fun post(path: String, json: String, bearer: String?): Reply =
+        postUrl("${baseUrl().trimEnd('/')}$path", json, bearer)
+
+    private suspend fun postUrl(url: String, json: String, bearer: String?): Reply = withContext(Dispatchers.IO) {
+        val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = 20_000
@@ -48,6 +51,15 @@ class DepotApi(private val baseUrl: () -> String, private val versionName: Strin
         throw e
     } catch (e: Exception) {
         PairResult.Failed("Could not reach the server. Check your connection and try again.")
+    }
+
+    /** Pulse usage analytics (absolute URL, no token): the HTTP status, or null when the server wasn't reached. */
+    suspend fun postPulse(url: String, body: String): Int? = try {
+        postUrl(url, body, null).status
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /** Network errors surface as [EventsOutcome.Retry]. */

@@ -69,16 +69,17 @@ class ApkInstaller(private val context: Context) {
             val r = withTimeoutOrNull(CONFIRM_TIMEOUT_MS) { result.await() }
             if (r == null) {
                 runCatching { installer.abandonSession(id) }
-                return InstallOutcome.Failed("The install wasn't confirmed. Try again.")
+                return InstallOutcome.Failed("The install wasn't confirmed. Try again.", "not_confirmed")
             }
             return when (r.status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> InstallOutcome.NeedsUserAction
                 PackageInstaller.STATUS_SUCCESS -> InstallOutcome.Success("")
-                PackageInstaller.STATUS_FAILURE_ABORTED -> InstallOutcome.Failed("Install cancelled")
+                PackageInstaller.STATUS_FAILURE_ABORTED -> InstallOutcome.Failed("Install cancelled", "cancelled")
                 PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                    InstallOutcome.Failed("Android refused the update: it isn't signed like the installed app.")
+                    InstallOutcome.Failed("Android refused the update: it isn't signed like the installed app.", "conflict")
                 else -> InstallOutcome.Failed(
                     "Android couldn't install $appName${r.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""}",
+                    "installer_status_${r.status}",
                 )
             }
         } catch (e: CancellationException) {
@@ -87,7 +88,7 @@ class ApkInstaller(private val context: Context) {
         } catch (e: Exception) {
             Log.w("ApkInstaller", "Install of $appId failed", e)
             if (id >= 0) runCatching { installer.abandonSession(id) }
-            return InstallOutcome.Failed("Android couldn't install $appName. Try again.")
+            return InstallOutcome.Failed("Android couldn't install $appName. Try again.", "installer_error")
         } finally {
             if (id >= 0) {
                 waiting.remove(id)

@@ -40,6 +40,16 @@ portfolio). Phase 2 = Android app in `android/`; phase 3 = macOS app (SwiftUI).
   (`LOCAL_ONLY_EVENT_TYPES` in `core/DepotEvent.kt` keeps it out of the outbox: the server's event types are closed).
 - Icons: catalog `iconUrl`, cached on disk in `cacheDir/icons/<sha256(url)>.png` (refetched after 7 days),
   letter tile only while loading or on failure. About shows App Depot's own launcher icon.
+- Usage analytics (Pulse, hub rule `pulse.md`): `core/Pulse.kt` (pure client: validation, queue ≤ 1000, 500/day,
+  batches ≤ 100, once a minute at most, 2xx/4xx/retry with 1 min → 6 h backoff; `PulseTest`) + `android/PulseReporter.kt`
+  (queue `files/pulse/queue.jsonl`, prefs `appdepot.pulse`: random-UUID `installId`, `lastVersion`). Source
+  `app-depot-android`. Events: `app_launched` (first MainActivity per process; background work doesn't count),
+  `app_updated` {from,to}, `feature_opened` {feature} (ids in `ui/AppDepotViewModel.kt` `Features`), `app_install`
+  {app,version,kind} / `app_install_failed` {app,version,reason} from `InstallCoordinator` (`InstallOutcome.Failed.reason`
+  codes). Sends 10 s after start, hourly, and when the app goes to the background. Switch `appdepot.privacy.shareUsage`
+  (Settings → Updates, on by default; off clears the queue). This is separate from the catalog's device events
+  (`EventUploader`, paired devices only). Debug builds queue but send only with `files/pulse-send`:
+  `adb shell "run-as com.vuhpquang.appdepot.dev touch files/pulse-send"`.
 - Debug-only update testing: `adb shell "run-as com.vuhpquang.appdepot.dev sh -c 'echo zentask-android=0.0.1 > files/pretend.txt'"`
   makes an installed app look outdated (`slug=version` lines; ignored in release builds). Remove the file afterwards.
 
