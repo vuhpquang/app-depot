@@ -197,4 +197,10 @@
     <string name="notif_dl_confirm_text">Confirm the install to continue</string>
     <string name="notif_dl_batch">App %1$d of %2$d · %3$d%%</string>
     <string name="notif_dl_percent">%1$d%%</string>
+    <!-- 0.5.0: tablets and wide windows -->
+    <string name="filter_tablet">This tablet · %1$d</string>
+    <string name="section_this_tablet">On this tablet</string>
+    <string name="chip_not_on_tablet">Not on this tablet</string>
+    <string name="empty_tablet">Nothing for this tablet yet</string>
+    <string name="shortcut_device_apps">Show apps for this device</string>
 </resources>

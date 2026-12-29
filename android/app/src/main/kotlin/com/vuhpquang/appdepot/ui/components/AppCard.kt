@@ -5,6 +5,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,9 +69,10 @@ fun AppCard(
     onAllowInstalls: () -> Unit,
     onMenu: (MenuAction) -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean? = null,
 ) {
     val app = item.app
-    ConnectedSurface(position, modifier, onClick = onClick) {
+    ConnectedSurface(position, modifier, onClick = onClick, selected = selected) {
         Column(
             Modifier.padding(DepotTokens.SpaceMd).animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm),
@@ -87,7 +90,7 @@ fun AppCard(
                     )
                 }
                 if (item.isLocal) {
-                    ActionButton(item.model.action, onAction)
+                    ActionButton(item.model.action, onAction, onTint = selected == true)
                 } else {
                     // An icon, not a labelled button: the row is narrow and the name must stay readable.
                     IconButton({ onMenu(MenuAction.OpenOnWeb) }) {
@@ -96,7 +99,7 @@ fun AppCard(
                 }
                 AppMenu(productMenuActions(item), onMenu)
             }
-            StatusLine(item.model)
+            StatusLine(item.model, onTint = selected == true)
             if (showPlatforms) PlatformBadges(item.product.platforms(ANDROID), ANDROID)
             CardFooter(item.model, onAllowInstalls)
         }
@@ -113,12 +116,16 @@ fun AppGridCard(
     onAllowInstalls: () -> Unit,
     onMenu: (MenuAction) -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean? = null,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val shape = MaterialTheme.shapes.extraLarge
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth().cardState(selected).focusRing(source, shape),
+        shape = shape,
+        color = cardColor(selected),
+        interactionSource = source,
     ) {
         Box {
             Column(
@@ -134,7 +141,7 @@ fun AppGridCard(
                 val m = item.model
                 if (showPlatforms) PlatformBadges(item.product.platforms(ANDROID), ANDROID)
                 when {
-                    m.chip != null -> StatusChip(m.chip)
+                    m.chip != null -> StatusChip(m.chip, onTint = selected == true)
                     m.latest != null -> Text(
                         stringResource(R.string.latest_only, m.latest),
                         style = MaterialTheme.typography.bodySmall,
@@ -145,9 +152,9 @@ fun AppGridCard(
                 if (m.activity != null || m.needsPermission || m.error != null) {
                     CardFooter(m, onAllowInstalls, Modifier.fillMaxWidth())
                 } else if (!item.isLocal) {
-                    WebButton(Modifier.fillMaxWidth()) { onMenu(MenuAction.OpenOnWeb) }
+                    WebButton(Modifier.fillMaxWidth(), onTint = selected == true) { onMenu(MenuAction.OpenOnWeb) }
                 } else if (m.action != null) {
-                    ActionButton(m.action, onAction, Modifier.fillMaxWidth(), fill = true)
+                    ActionButton(m.action, onAction, Modifier.fillMaxWidth(), fill = true, onTint = selected == true)
                 } else {
                     Spacer(Modifier.height(DepotTokens.TouchMin))
                 }
@@ -186,6 +193,7 @@ fun AppMenu(actions: List<MenuAction>, onMenu: (MenuAction) -> Unit, modifier: M
 /**
  * Install / Update / Open as an Expressive button: the corners morph while pressed, and a change of
  * action cross-fades. [size] (e.g. "57 MB") is appended to Install / Update: "Update · 57 MB".
+ * [onTint]: on a selected card, whose fill is the tonal button's own and hides a thin outline.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -195,6 +203,7 @@ fun ActionButton(
     modifier: Modifier = Modifier,
     size: String? = null,
     fill: Boolean = false,
+    onTint: Boolean = false,
 ) {
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     AnimatedContent(
@@ -207,8 +216,11 @@ fun ActionButton(
         @Composable fun label(res: Int) = stringResource(res).let { if (size != null) stringResource(R.string.action_with_size, it, size) else it }
         when (a) {
             CardAction.Update -> Button({ onAction(a) }, modifier = m, shapes = ButtonDefaults.shapes()) { Text(label(R.string.action_update), maxLines = 1) }
-            CardAction.Install -> FilledTonalButton({ onAction(a) }, modifier = m, shapes = ButtonDefaults.shapes()) { Text(label(R.string.action_install), maxLines = 1) }
-            CardAction.Open -> OutlinedButton({ onAction(a) }, modifier = m, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_open), maxLines = 1) }
+            CardAction.Install -> FilledTonalButton(
+                { onAction(a) }, modifier = m, shapes = ButtonDefaults.shapes(),
+                colors = if (onTint) ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surface) else ButtonDefaults.filledTonalButtonColors(),
+            ) { Text(label(R.string.action_install), maxLines = 1) }
+            CardAction.Open -> OutlinedButton({ onAction(a) }, modifier = m, shapes = ButtonDefaults.shapes(), border = buttonOutline(onTint)) { Text(stringResource(R.string.action_open), maxLines = 1) }
             null -> Unit
         }
     }
@@ -217,16 +229,22 @@ fun ActionButton(
 /** For an app with no build for this phone: its page on vuhpquang.com. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WebButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick, modifier = modifier.heightIn(min = DepotTokens.TouchMin), shapes = ButtonDefaults.shapes()) {
+fun WebButton(modifier: Modifier = Modifier, onTint: Boolean = false, onClick: () -> Unit) {
+    OutlinedButton(onClick, modifier = modifier.heightIn(min = DepotTokens.TouchMin), shapes = ButtonDefaults.shapes(), border = buttonOutline(onTint)) {
         Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(DepotTokens.IconSmall))
         Text(stringResource(R.string.action_web_page), modifier = Modifier.padding(start = DepotTokens.SpaceSm), maxLines = 1)
     }
 }
 
+@Composable
+private fun buttonOutline(onTint: Boolean): BorderStroke {
+    val normal = ButtonDefaults.outlinedButtonBorder(enabled = true)
+    return if (onTint) BorderStroke(normal.width, MaterialTheme.colorScheme.outline) else normal
+}
+
 /** "Installed X · Latest Y" plus the state chip. */
 @Composable
-fun StatusLine(model: CardModel, modifier: Modifier = Modifier) {
+fun StatusLine(model: CardModel, modifier: Modifier = Modifier, onTint: Boolean = false) {
     val versions = when {
         model.installed != null && model.latest != null && model.installed != model.latest ->
             stringResource(R.string.installed_latest, model.installed, model.latest)
@@ -236,7 +254,7 @@ fun StatusLine(model: CardModel, modifier: Modifier = Modifier) {
     }
     if (versions == null && model.chip == null) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
-        model.chip?.let { StatusChip(it) }
+        model.chip?.let { StatusChip(it, onTint = onTint) }
         if (versions != null) {
             Text(versions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

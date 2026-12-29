@@ -102,8 +102,25 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
 ## 6. Layout and density
 
 Mac: `NavigationSplitView`, sidebar ≥ 320 pt, window ≥ 760 × 520; list rows ~56 pt; grid two columns
-of 176 × 196 cards. This Mac's products first, then "Other platforms". Android: single-column list or
-grid, top app bar with search.
+of 176 × 196 cards. This Mac's products first, then "Other platforms".
+
+Android lays out by **window width**, never by device (`ui/Panes.kt`, `PanesTest`), like the Mac app once
+there is room:
+
+| Window | Layout |
+|---|---|
+| under 600 dp | one pane, single-column list or grid, top app bar with search (every phone held upright) |
+| 600–839 dp | the same pages, content centred: list ≤ 720 dp (`ListMax`), detail, Settings and History ≤ 640 dp (`ContentMax`) |
+| from 840 dp | list pane 400–440 dp + detail pane, one hairline between them; Settings and History open in the detail pane |
+
+- In panes the app shown is marked in the list (`secondaryContainer` card; `surface` in the stage), and its
+  chip and buttons switch to fills that stay visible on it (`onTint`). Before a pick, the detail pane shows
+  the first app of the list and keeps it. The app page has no back arrow there; Back leaves App Depot.
+- One `NavHost` at one place in the tree serves every width (`ui/AppDepotRoot.kt`), so resizing, rotating
+  and splitting keep the page, both scroll positions, the open search and running downloads.
+- Wording follows the display: "This tablet · N", "On this tablet", "Not on this tablet" from sw 600 dp.
+- Keyboard and mouse: Ctrl+F, Ctrl+R / F5, Ctrl+1 / Ctrl+2, Ctrl+, and Esc; a 3 dp primary ring on the
+  focused card (`focusRing`); "Check for updates" in ⋮ from 600 dp, where pull-to-refresh needs a finger.
 
 ## 7. Depth, materials, glass
 
@@ -122,7 +139,7 @@ system "Remove animations" setting (animator duration scale), the single switch.
 ## 9. States
 
 - Per app: Update available, Up to date, Skipped, Updates itself (Wisp), No release yet (DevKit),
-  Not for Mac / Not on this phone, installing (progress), "Updating N other apps first" (self-update
+  Not for Mac / Not on this phone (tablet), installing (progress), "Updating N other apps first" (self-update
   waits — App Depot always updates itself last).
 - Offline: `home-offline` snapshot (cached catalog, notice).
 - Empty search: n/a in this pass.
@@ -154,12 +171,19 @@ launches and quits nothing. Files: `home-{list,grid}[-all]`, `home-offline`,
 
 Android: build the debug APK in `android/` (Corretto 17), install the `.dev` build on the emulator
 (`emulator-5554`), `adb shell cmd uimode night no|yes`, `adb exec-out screencap -p > <file>.png`.
+Tablet: AVD `Tab_S10FE` (2304 × 1440). Widths by density: `wm density 360|320|288|240` = 1024, 1152, 1280,
+1536 dp; upright `cmd window user-rotation lock 1`; split `wm shell splitscreen moveToSideStage <task> 1`,
+then drag the divider; phone `wm size 1080x2400; wm density 420` (compare with the previous release: the
+phone must not change).
 
 ## 12. Known gaps
 
 - Android renders verified on the API 37.1 emulator on 2026-11-24 (Home list/grid, detail, Settings,
   History, light/dark, dynamic colour, the Live Update notification). The status-bar "42%" chip itself
   was not captured.
+- Android wide windows verified on 2026-12-29 on that AVD (API 36): light, dark, 850–1536 dp, upright, split at
+  a third, half and two thirds. Samsung's own One UI and DeX windows were not available to test.
+- For a moment after a cold start, before the installed versions are read, every Android card says "Install".
 - Offscreen Mac renders show list titles in the inactive-window grey; check active colours on a live
   debug build.
 - The Mac app has no animation of its own, so no Reduce Motion handling is needed yet; add one through

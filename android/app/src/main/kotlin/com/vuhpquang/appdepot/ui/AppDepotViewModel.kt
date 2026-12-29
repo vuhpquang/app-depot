@@ -54,6 +54,8 @@ data class HomeUi(
     val refreshFailed: Boolean = false,
     /** True once a catalog (cached or fresh) has been read, so "no apps" isn't shown while loading. */
     val loaded: Boolean = false,
+    /** True once the installed versions are known too: before that every app looks not installed. */
+    val planned: Boolean = false,
     val updatingAll: Boolean = false,
     val layout: HomeLayout = HomeLayout.List,
     val sort: SortOrder = SortOrder.UpdatesFirst,
@@ -148,6 +150,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
             refreshing = isRefreshing,
             refreshFailed = failed,
             loaded = apps != null,
+            planned = apps != null && inst.keys.containsAll(localApps(apps).map { it.slug }),
             updatingAll = all,
             layout = v.layout,
             sort = v.sort,

@@ -81,9 +81,10 @@ import java.time.format.FormatStyle
  * App detail (Material 3 Expressive): a hero with the icon on a soft-burst backdrop, the main action
  * as a split button (its menu holds Skip / Uninstall / Share / Release page), version facts as a
  * connected row of tiles, What's New on a large-shape card, and the app's history as a connected list.
+ * [onBack] is null when the page sits beside the list.
  */
 @Composable
-fun AppDetailScreen(vm: AppDepotViewModel, slug: String, onBack: () -> Unit) {
+fun AppDetailScreen(vm: AppDepotViewModel, slug: String, onBack: (() -> Unit)?) {
     val ui by vm.home.collectAsStateWithLifecycle()
     val allHistory by vm.history.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -98,15 +99,16 @@ fun AppDetailScreen(vm: AppDepotViewModel, slug: String, onBack: () -> Unit) {
         if (item == null) {
             Text(
                 stringResource(R.string.app_not_found),
-                modifier = Modifier.padding(padding).padding(DepotTokens.SpaceMd),
+                modifier = Modifier.padding(padding).padding(horizontal = paneMargin()).padding(DepotTokens.SpaceMd),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@Scaffold
         }
         val app = item.app
+        val side = DepotTokens.SpaceMd + paneMargin()
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(scroll)
-                .padding(start = DepotTokens.SpaceMd, end = DepotTokens.SpaceMd, bottom = DepotTokens.SpaceXl),
+                .padding(start = side, end = side, bottom = DepotTokens.SpaceXl),
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceMd),
         ) {
             Hero(item)

@@ -10,15 +10,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.vuhpquang.appdepot.R
 import com.vuhpquang.appdepot.ui.CardChip
+import com.vuhpquang.appdepot.ui.LocalIsTablet
 import com.vuhpquang.appdepot.ui.theme.DepotTokens
 
 @Composable
-fun StatusChip(chip: CardChip, modifier: Modifier = Modifier) {
+fun StatusChip(chip: CardChip, modifier: Modifier = Modifier, onTint: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val (bg, fg) = when (chip) {
         CardChip.UpdateAvailable -> c.primaryContainer to c.onPrimaryContainer
         CardChip.LocalBuild -> c.tertiaryContainer to c.onTertiaryContainer
-        CardChip.UpToDate, CardChip.SelfUpdates -> c.secondaryContainer to c.onSecondaryContainer
+        // [onTint]: a selected card has this same fill, so the chip takes the page's.
+        CardChip.UpToDate, CardChip.SelfUpdates -> (if (onTint) c.surface else c.secondaryContainer) to c.onSecondaryContainer
         CardChip.NoRelease, CardChip.NotInstallable, CardChip.Skipped, CardChip.NotOnThisDevice -> c.surfaceContainerHighest to c.onSurfaceVariant
     }
     val label = when (chip) {
@@ -29,7 +31,7 @@ fun StatusChip(chip: CardChip, modifier: Modifier = Modifier) {
         CardChip.NoRelease -> R.string.chip_no_release
         CardChip.NotInstallable -> R.string.chip_not_installable
         CardChip.SelfUpdates -> R.string.chip_self_updates
-        CardChip.NotOnThisDevice -> R.string.chip_not_on_device
+        CardChip.NotOnThisDevice -> if (LocalIsTablet.current) R.string.chip_not_on_tablet else R.string.chip_not_on_device
     }
     Text(
         stringResource(label),

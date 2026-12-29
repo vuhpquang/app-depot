@@ -21,6 +21,14 @@ portfolio). Phase 2 = Android app in `android/`; phase 3 = macOS app (SwiftUI).
 - Author/About strings follow the hub's `.claude/rules/app-shell.md`.
 - UI: `ui/` (Compose + navigation-compose; `AppDepotViewModel` is the one state holder). Card states are a
   pure mapping in `ui/HomeState.kt` (`cardModel`), tested in `HomeStateTest`. Settings prefs in `android/Settings.kt`.
+- Wide windows (0.5.0): `ui/AppDepotRoot.kt` holds the only `NavHost` and puts the list beside it from 840 dp
+  (`ui/Panes.kt`, `PanesTest`; layout table in `DESIGN.md` §6). Keep the `NavHost` at that one place and read
+  the layout inside its graph through state objects: rebuilding the graph on a resize loses the open page.
+  `HomePane` carries what the list keeps between panes and full window. MainActivity handles size, rotation
+  and keyboard changes itself (`configChanges`) and sends shortcuts through `Shortcut`.
+- Android's own screens (install confirmation, "Install unknown apps") open through
+  `AppDepotApplication.openSystemScreen`, inside App Depot's task while it is visible, so finishing them comes
+  back to App Depot. A new task landed on the browser's leftover settings page.
 - Home list logic is pure in `ui/HomeList.kt` (`HomeListTest`): sort (`SortOrder`), layout (`HomeLayout`), sizes,
   release-page URL (private repos served via `vuhpquang.com/api/depot/download/` → `vuhpquang.com/apps`),
   uninstall eligibility (installed, never App Depot itself), card "⋮" menu. Search folding (accent-insensitive,

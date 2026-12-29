@@ -90,9 +90,10 @@ fun SettingsScreen(vm: AppDepotViewModel, onBack: () -> Unit) {
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = { BackTopBar(stringResource(R.string.settings_title), onBack, scroll) },
     ) { padding ->
+        val side = DepotTokens.SpaceMd + paneMargin()
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(start = DepotTokens.SpaceMd, end = DepotTokens.SpaceMd, top = DepotTokens.SpaceSm, bottom = DepotTokens.SpaceXl),
+                .padding(start = side, end = side, top = DepotTokens.SpaceSm, bottom = DepotTokens.SpaceXl),
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceLg),
         ) {
             Section(

@@ -61,7 +61,7 @@ fun HistoryScreen(vm: AppDepotViewModel, onBack: () -> Unit) {
         if (visible.isEmpty()) {
             Text(
                 stringResource(R.string.history_empty),
-                modifier = Modifier.padding(padding).padding(DepotTokens.SpaceMd),
+                modifier = Modifier.padding(padding).padding(horizontal = paneMargin()).padding(DepotTokens.SpaceMd),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -70,9 +70,10 @@ fun HistoryScreen(vm: AppDepotViewModel, onBack: () -> Unit) {
         val zone = ZoneId.systemDefault()
         val days = remember(visible) { historyDays(visible, zone) }
         val today = LocalDate.now(zone)
+        val side = DepotTokens.SpaceMd + paneMargin()
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = DepotTokens.SpaceMd, end = DepotTokens.SpaceMd, bottom = DepotTokens.SpaceXl),
+            contentPadding = PaddingValues(start = side, end = side, bottom = DepotTokens.SpaceXl),
             verticalArrangement = Arrangement.spacedBy(DepotTokens.GroupGap),
         ) {
             days.forEach { d ->

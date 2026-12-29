@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import android.view.Menu
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
@@ -25,22 +29,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import com.vuhpquang.appdepot.ui.AppDepotRoot
 import com.vuhpquang.appdepot.ui.AppDepotViewModel
-import com.vuhpquang.appdepot.ui.AppDetailScreen
-import com.vuhpquang.appdepot.ui.Features
-import com.vuhpquang.appdepot.ui.HistoryScreen
-import com.vuhpquang.appdepot.ui.HomeScreen
 import com.vuhpquang.appdepot.ui.ReleaseNotes
-import com.vuhpquang.appdepot.ui.SettingsScreen
+import com.vuhpquang.appdepot.ui.Shortcut
 import com.vuhpquang.appdepot.ui.theme.AppDepotTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class MainActivity : ComponentActivity() {
     private val vm: AppDepotViewModel by viewModels()
+
+    /** Hardware-keyboard shortcuts on their way to the screens. */
+    private val shortcuts = MutableSharedFlow<Shortcut>(extraBufferCapacity = 4)
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* denied: checks still run, just silently */ }
@@ -54,22 +54,7 @@ class MainActivity : ComponentActivity() {
             val prefs by vm.settingsUi.collectAsStateWithLifecycle()
             AppDepotTheme(dynamicColor = prefs.dynamicColor) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val nav = rememberNavController()
-                    NavHost(nav, startDestination = "home") {
-                        composable("home") {
-                            HomeScreen(
-                                vm,
-                                onOpenApp = { vm.feature(Features.APP_DETAIL); nav.navigate("app/$it") },
-                                onSettings = { vm.feature(Features.SETTINGS); nav.navigate("settings") },
-                                onHistory = { vm.feature(Features.HISTORY); nav.navigate("history") },
-                            )
-                        }
-                        composable("app/{slug}", arguments = listOf(navArgument("slug") { type = NavType.StringType })) { entry ->
-                            AppDetailScreen(vm, entry.arguments?.getString("slug").orEmpty(), onBack = { nav.popBackStack() })
-                        }
-                        composable("history") { HistoryScreen(vm, onBack = { nav.popBackStack() }) }
-                        composable("settings") { SettingsScreen(vm, onBack = { nav.popBackStack() }) }
-                    }
+                    AppDepotRoot(vm, shortcuts)
                     val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
                     whatsNew?.let { w ->
                         AlertDialog(
@@ -109,5 +94,47 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()
+    }
+
+    // --- Keyboard ------------------------------------------------------------------------------
+
+    /** Ctrl+key that no text field or button wanted. */
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
+        val shortcut = when (keyCode) {
+            KeyEvent.KEYCODE_F -> Shortcut.Search
+            KeyEvent.KEYCODE_R -> Shortcut.Refresh
+            KeyEvent.KEYCODE_1 -> Shortcut.DeviceApps
+            KeyEvent.KEYCODE_2 -> Shortcut.AllApps
+            KeyEvent.KEYCODE_COMMA -> Shortcut.Settings
+            else -> null
+        }
+        if (shortcut == null || !event.hasModifiers(KeyEvent.META_CTRL_ON)) return super.onKeyShortcut(keyCode, event)
+        return shortcuts.tryEmit(shortcut)
+    }
+
+    // Esc is taken on both edges: an unhandled Esc can come back from the system as Back and leave the app.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        keyCode == KeyEvent.KEYCODE_ESCAPE || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_ESCAPE -> shortcuts.tryEmit(Shortcut.Escape)
+        KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_REFRESH -> shortcuts.tryEmit(Shortcut.Refresh)
+        else -> super.onKeyUp(keyCode, event)
+    }
+
+    /** The system's shortcut sheet (Meta + /). */
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        fun ctrl(label: Int, key: Int) = KeyboardShortcutInfo(getString(label), key, KeyEvent.META_CTRL_ON)
+        data += KeyboardShortcutGroup(
+            getString(R.string.app_name),
+            listOf(
+                ctrl(R.string.action_search, KeyEvent.KEYCODE_F),
+                ctrl(R.string.check_for_updates, KeyEvent.KEYCODE_R),
+                ctrl(R.string.shortcut_device_apps, KeyEvent.KEYCODE_1),
+                ctrl(R.string.action_show_all, KeyEvent.KEYCODE_2),
+                ctrl(R.string.action_settings, KeyEvent.KEYCODE_COMMA),
+            ),
+        )
     }
 }

@@ -19,23 +19,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TabletAndroid
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
@@ -56,11 +60,15 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,20 +100,69 @@ import com.vuhpquang.appdepot.ui.components.UpdateStage
 import com.vuhpquang.appdepot.ui.theme.DepotTokens
 
 /**
+ * What Home keeps while it moves between the whole window and the list pane (a resize, a rotation, a
+ * split screen): the scroll position, the bar and the open search.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Stable
+class HomePane internal constructor(
+    private val vm: AppDepotViewModel, val grid: LazyGridState, val bar: TopAppBarState, private val search: MutableState<Boolean>,
+) {
+    val searchFocus = FocusRequester()
+    val searching: Boolean get() = search.value
+
+    fun openSearch() {
+        if (search.value) {
+            searchFocus.requestFocus()
+        } else {
+            search.value = true
+            vm.feature(Features.SEARCH)
+        }
+    }
+
+    fun closeSearch() {
+        search.value = false
+        vm.setQuery("")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberHomePane(vm: AppDepotViewModel): HomePane {
+    val grid = rememberLazyGridState()
+    val bar = rememberTopAppBarState()
+    val search = rememberSaveable { mutableStateOf(vm.home.value.query.isNotEmpty()) }
+    return remember(vm, grid, bar, search) { HomePane(vm, grid, bar, search) }
+}
+
+/**
  * Home, "Update Stage" (Material 3 Expressive): a large flexible bar that says the state in words,
  * the platform filter as connected toggle buttons, a hero card with every pending update and Update
  * all, then the other apps as connected groups (list) or tiles (grid).
+ *
+ * The same screen fills a phone and the left pane of a wide window ([inPane], with [selectedKey] the
+ * product shown beside it). [roomy]: 600 dp or wider, where a mouse can't pull to refresh, so the menu
+ * offers it.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: () -> Unit, onHistory: () -> Unit) {
+fun HomeScreen(
+    vm: AppDepotViewModel,
+    pane: HomePane,
+    onOpenApp: (String) -> Unit,
+    onSettings: () -> Unit,
+    onHistory: () -> Unit,
+    selectedKey: String? = null,
+    inPane: Boolean = false,
+    roomy: Boolean = false,
+) {
     val ui by vm.home.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var searching by rememberSaveable { mutableStateOf(ui.query.isNotEmpty()) }
+    val searching = pane.searching
     val uninstall = rememberUninstaller(vm)
-    val closeSearch = { searching = false; vm.setQuery("") }
-    BackHandler(enabled = searching) { closeSearch() }
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    BackHandler(enabled = searching) { pane.closeSearch() }
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(pane.bar)
+    val margin = if (ui.layout == HomeLayout.Grid) 0.dp else paneMargin(DepotTokens.ListMax)
     val barColors = TopAppBarDefaults.topAppBarColors(
         containerColor = MaterialTheme.colorScheme.background,
         scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -116,8 +173,9 @@ fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: (
         topBar = {
             if (searching) {
                 TopAppBar(
-                    navigationIcon = { IconButton(closeSearch) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_close_search)) } },
-                    title = { SearchField(ui.query, vm::setQuery) },
+                    navigationIcon = { IconButton(pane::closeSearch) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_close_search)) } },
+                    title = { SearchField(ui.query, vm::setQuery, pane.searchFocus) },
+                    windowInsets = paneBarInsets(margin),
                     colors = barColors,
                 )
             } else {
@@ -132,10 +190,11 @@ fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: (
                         }
                     },
                     actions = {
-                        IconButton({ searching = true; vm.feature(Features.SEARCH) }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
+                        IconButton(pane::openSearch) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
                         SortMenu(ui.sort, vm::setSort)
-                        MoreMenu(ui.layout, vm::setLayout, onHistory, onSettings)
+                        MoreMenu(ui.layout, vm::setLayout, if (roomy) vm::refresh else null, onHistory, onSettings)
                     },
+                    windowInsets = paneBarInsets(margin),
                     colors = barColors,
                     scrollBehavior = scroll,
                 )
@@ -161,14 +220,15 @@ fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: (
             val message = when {
                 !ui.loaded || ui.refreshing -> null
                 ui.products.isEmpty() -> stringResource(if (ui.refreshFailed) R.string.empty_load_failed else R.string.empty_no_apps)
-                deviceEmpty -> stringResource(R.string.empty_device)
+                deviceEmpty -> stringResource(if (LocalIsTablet.current) R.string.empty_tablet else R.string.empty_device)
                 sections.isEmpty && staged.stage.isEmpty() -> stringResource(R.string.search_no_results, ui.query.trim())
                 else -> null
             }
             LazyVerticalGrid(
+                state = pane.grid,
                 columns = if (grid) GridCells.Adaptive(DepotTokens.GridCellMin) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = DepotTokens.SpaceMd, end = DepotTokens.SpaceMd, top = DepotTokens.SpaceSm, bottom = DepotTokens.SpaceXl),
+                contentPadding = PaddingValues(start = DepotTokens.SpaceMd + margin, end = DepotTokens.SpaceMd + margin, top = DepotTokens.SpaceSm, bottom = DepotTokens.SpaceXl),
                 // List cards are links of a connected group (a 2 dp gap); headers and the stage add their own space.
                 verticalArrangement = Arrangement.spacedBy(if (grid) DepotTokens.SpaceMd else DepotTokens.GroupGap),
                 horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceMd),
@@ -204,6 +264,8 @@ fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: (
                             onUpdateAll = vm::updateAll,
                             onAllowInstalls = { context.startSafely(vm.unknownSourcesIntent()) },
                             modifier = gap.animateItem(),
+                            inPane = inPane,
+                            selectedKey = selectedKey,
                         )
                     }
                 }
@@ -212,14 +274,15 @@ fun HomeScreen(vm: AppDepotViewModel, onOpenApp: (String) -> Unit, onSettings: (
                     val onAction = { action: CardAction -> handleAction(vm, context, slug, action) }
                     val onMenu = { a: MenuAction -> handleMenu(vm, context, item, a, uninstall) }
                     val onAllow = { context.startSafely(vm.unknownSourcesIntent()) }
+                    val selected = if (inPane) item.product.key == selectedKey else null
                     if (grid) {
-                        AppGridCard(item, showPlatforms, { onOpenApp(slug) }, onAction, onAllow, onMenu, mod)
+                        AppGridCard(item, showPlatforms, { onOpenApp(slug) }, onAction, onAllow, onMenu, mod, selected)
                     } else {
-                        AppCard(item, showPlatforms, position, { onOpenApp(slug) }, onAction, onAllow, onMenu, mod)
+                        AppCard(item, showPlatforms, position, { onOpenApp(slug) }, onAction, onAllow, onMenu, mod, selected)
                     }
                 }
                 if (staged.stage.isNotEmpty() && sections.local.isNotEmpty()) {
-                    item(key = "local-header", span = full) { SectionHeader(stringResource(R.string.section_this_phone)) }
+                    item(key = "local-header", span = full) { SectionHeader(stringResource(if (LocalIsTablet.current) R.string.section_this_tablet else R.string.section_this_phone)) }
                 }
                 itemsIndexed(sections.local, key = { _, it -> it.product.key }) { i, it ->
                     card(it, groupPosition(i, sections.local.size), Modifier.animateItem())
@@ -276,11 +339,12 @@ private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** "This phone · 3" | "All · 9" as connected toggle buttons: which products Home lists. */
+/** "This phone · 3" (or "This tablet") | "All · 9" as connected toggle buttons: which products Home lists. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlatformFilterRow(filter: PlatformFilter, counts: FilterCounts, onFilter: (PlatformFilter) -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.filter_label)
+    val tablet = LocalIsTablet.current
     Row(
         modifier.fillMaxWidth().semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -299,13 +363,13 @@ private fun PlatformFilterRow(filter: PlatformFilter, counts: FilterCounts, onFi
                 modifier = Modifier.weight(1f).heightIn(min = DepotTokens.TouchMin).semantics { role = Role.RadioButton },
             ) {
                 Icon(
-                    if (checked) Icons.Outlined.Check else if (f == PlatformFilter.Device) Icons.Outlined.PhoneAndroid else Icons.Outlined.Apps,
+                    if (checked) Icons.Outlined.Check else if (f == PlatformFilter.Device) (if (tablet) Icons.Outlined.TabletAndroid else Icons.Outlined.PhoneAndroid) else Icons.Outlined.Apps,
                     contentDescription = null,
                     modifier = Modifier.size(ToggleButtonDefaults.IconSize),
                 )
                 Text(
                     when (f) {
-                        PlatformFilter.Device -> stringResource(R.string.filter_device, counts.device)
+                        PlatformFilter.Device -> stringResource(if (tablet) R.string.filter_tablet else R.string.filter_device, counts.device)
                         PlatformFilter.All -> stringResource(R.string.filter_all, counts.all)
                     },
                     maxLines = 1,
@@ -316,9 +380,9 @@ private fun PlatformFilterRow(filter: PlatformFilter, counts: FilterCounts, onFi
     }
 }
 
-/** ⋮: List/Grid view, History, Settings. */
+/** ⋮: List/Grid view, Check for updates (when [onRefresh] is given), History, Settings. */
 @Composable
-private fun MoreMenu(layout: HomeLayout, onLayout: (HomeLayout) -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) {
+private fun MoreMenu(layout: HomeLayout, onLayout: (HomeLayout) -> Unit, onRefresh: (() -> Unit)?, onHistory: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.action_more)) }
@@ -329,6 +393,13 @@ private fun MoreMenu(layout: HomeLayout, onLayout: (HomeLayout) -> Unit, onHisto
                 leadingIcon = { Icon(if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, contentDescription = null) },
                 onClick = { open = false; onLayout(if (grid) HomeLayout.List else HomeLayout.Grid) },
             )
+            if (onRefresh != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.check_for_updates)) },
+                    leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                    onClick = { open = false; onRefresh() },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_history)) },
                 leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
@@ -344,8 +415,7 @@ private fun MoreMenu(layout: HomeLayout, onLayout: (HomeLayout) -> Unit, onHisto
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    val focus = remember { FocusRequester() }
+private fun SearchField(query: String, onChange: (String) -> Unit, focus: FocusRequester) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     // Local text state: a value that round-trips through the view model's flow drops fast keystrokes.
     var text by rememberSaveable { mutableStateOf(query) }

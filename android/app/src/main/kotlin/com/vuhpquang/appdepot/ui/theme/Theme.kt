@@ -54,6 +54,19 @@ object DepotTokens {
     /** Narrowest gallery cell: 2 columns on phones. */
     val GridCellMin = 160.dp
 
+    /** Widest a page of text, settings or history gets; wider panes centre it. */
+    val ContentMax = 640.dp
+
+    /** Widest the app list gets while it has the window to itself. */
+    val ListMax = 720.dp
+
+    /** Outline of the control or card the keyboard is on. */
+    val FocusRing = 3.dp
+
+    /** A full-window page fades in and out (the navigation library's own default); beside the list it is quicker. */
+    const val PageFadeMs = 700
+    const val PaneFadeMs = 150
+
     /** Minimum touch target. */
     val TouchMin = 48.dp
 
