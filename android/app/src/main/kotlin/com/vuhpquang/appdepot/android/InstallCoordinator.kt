@@ -16,22 +16,23 @@ import com.vuhpquang.appdepot.core.claimable
 import com.vuhpquang.appdepot.core.installFailedProps
 import com.vuhpquang.appdepot.core.installProps
 import com.vuhpquang.appdepot.core.runInstallQueue
-import com.vuhpquang.appdepot.core.selfMayStart
 import com.vuhpquang.appdepot.core.safeFileSegment
+import com.vuhpquang.appdepot.core.selfMayStart
 import com.vuhpquang.appdepot.core.signerMatches
 import com.vuhpquang.appdepot.core.verifyDownload
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
+import kotlinx.coroutines.withContext
 
 /**
  * The one place that installs: download, verify, hand to PackageInstaller, record the outcome.
@@ -42,6 +43,8 @@ class InstallCoordinator(
     private val events: EventSink,
     private val installed: InstalledApps = InstalledApps(context),
     private val downloader: ApkDownloader = ApkDownloader("AppDepot-Android"),
+    /** Shows one of Android's own screens over App Depot; called on the main thread. */
+    private val openScreen: (Intent) -> Unit,
     /** Analytics hook (Pulse): `app_install` / `app_install_failed` with the catalog slug, never content. */
     private val onResult: (name: String, props: Map<String, Any?>) -> Unit = { _, _ -> },
 ) {
@@ -164,10 +167,9 @@ class InstallCoordinator(
         if (!context.packageManager.canRequestPackageInstalls()) {
             set(app.slug, InstallProgress.NeedsPermission)
             if (interactive) {
-                context.startActivity(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+                withContext(Dispatchers.Main) {
+                    openScreen(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+                }
             }
             return InstallOutcome.NeedsPermission
         }

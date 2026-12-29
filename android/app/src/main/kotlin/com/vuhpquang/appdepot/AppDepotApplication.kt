@@ -1,6 +1,8 @@
 package com.vuhpquang.appdepot
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import com.vuhpquang.appdepot.android.BackgroundScheduler
 import com.vuhpquang.appdepot.android.CatalogRepository
@@ -24,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.lang.ref.WeakReference
 
 class AppDepotApplication : Application() {
     /** Outlives every screen: installs and refreshes started from the UI run here. */
@@ -32,8 +35,29 @@ class AppDepotApplication : Application() {
             CoroutineExceptionHandler { _, e -> Log.w("AppDepot", "uncaught error in app scope", e) },
     )
 
+    /** MainActivity while it is visible. */
+    @Volatile private var screen: WeakReference<Activity>? = null
+
     /** True while MainActivity is visible; background work avoids restarting the app then. */
-    @Volatile var foreground = false
+    val foreground: Boolean get() = screen?.get() != null
+
+    fun show(activity: Activity) {
+        screen = WeakReference(activity)
+    }
+
+    fun hide(activity: Activity) {
+        if (screen?.get() === activity) screen = null
+    }
+
+    /**
+     * Opens one of Android's own screens (confirm an install, allow installs) on top of App Depot, so
+     * finishing it comes back here. In a task of its own it lands on whatever that task last showed: after
+     * the first install from a browser, that is the browser's "Install unknown apps" page. Main thread only.
+     */
+    fun openSystemScreen(intent: Intent) {
+        val activity = screen?.get()
+        if (activity != null) activity.startActivity(intent) else startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     private val versionNameOrNull: String? by lazy {
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
@@ -62,7 +86,7 @@ class AppDepotApplication : Application() {
 
     /** Process-wide: installs outlive any screen. */
     val coordinator: InstallCoordinator by lazy {
-        InstallCoordinator(this, history, installedApps, onResult = { name, props -> pulse.track(name, props) })
+        InstallCoordinator(this, history, installedApps, openScreen = ::openSystemScreen, onResult = { name, props -> pulse.track(name, props) })
     }
 
     /** Debug builds only: files/pretend.txt lines `slug=version` override an installed version. */

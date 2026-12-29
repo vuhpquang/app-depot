@@ -111,7 +111,8 @@ class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
-        val coordinator = (context.applicationContext as com.vuhpquang.appdepot.AppDepotApplication).coordinator
+        val app = context.applicationContext as com.vuhpquang.appdepot.AppDepotApplication
+        val coordinator = app.coordinator
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             if (!coordinator.installer.isInteractive(sessionId)) {
                 // Background run: never pop the confirm screen. Give up on the session; the worker posts a notification.
@@ -122,7 +123,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
             coordinator.installer.onPendingUserAction(sessionId)
             try {
-                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                app.openSystemScreen(confirm)
                 coordinator.installer.onConfirmLaunched(sessionId)
             } catch (e: Exception) {
                 Log.w("ApkInstaller", "Couldn't open the install confirmation", e)

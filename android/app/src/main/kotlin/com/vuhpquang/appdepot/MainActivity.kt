@@ -96,12 +96,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as AppDepotApplication).foreground = true
+        (application as AppDepotApplication).show(this)
     }
 
     override fun onStop() {
         val app = application as AppDepotApplication
-        app.foreground = false
+        app.hide(this)
         if (!isChangingConfigurations) app.pulse.onBackground()
         super.onStop()
     }
