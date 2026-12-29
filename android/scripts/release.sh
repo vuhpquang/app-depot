@@ -79,7 +79,7 @@ git add android/VERSION
 if ! git diff --cached --quiet; then
   git commit -q -m "release: $TAG
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 else
   echo "    VERSION already $VERSION, no release commit needed"
 fi
