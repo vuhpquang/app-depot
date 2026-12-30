@@ -69,6 +69,7 @@ cd android && export JAVA_HOME=/Users/quangvu/Library/Java/JavaVirtualMachines/c
 android/scripts/release.sh X.Y.Z notes.md               # tests, signed APK, signer check, tag android-vX.Y.Z, GitHub release (not Latest)
 # release.sh runs on `main` or on a branch whose HEAD equals origin/main (worktrees), pushing HEAD:main
 PUBLISH=0 android/scripts/release.sh X.Y.Z notes.md     # office: commit + tag locally only
+# once published, both release scripts (Android, macOS) delete their build folders; not with PUBLISH=0
 scripts/depot-publish.sh app-depot-android              # from the hub, after the release: puts it in the catalog
 ```
 

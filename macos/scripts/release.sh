@@ -131,6 +131,12 @@ if [[ "${INSTALL:-0}" == "1" ]]; then
     open "/Applications/App Depot.app"
 fi
 
+if [[ "$PUBLISH" != "0" ]]; then
+    step "Removing the local build"
+    # The published zip lives on GitHub. Never after PUBLISH=0: that zip is uploaded later.
+    rm -rf "$MAC_DIR/build" "$MAC_DIR/.build" || true
+fi
+
 step "Released App Depot (macOS) $VERSION"
 [[ "$PUBLISH" != "0" ]] || echo "    local only: commit + tag $TAG not pushed, no GitHub release yet"
 echo "    Catalog: from the hub run  scripts/depot-publish.sh app-depot-macos"
