@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,8 +62,11 @@ fun UpdateStage(
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm),
         ) {
             rows.forEach {
-                val selected = if (inPane) it.product.key == selectedKey else null
-                StageRow(it, sizeOf(it), { onOpen(it.app.slug) }, onAllowInstalls, selected)
+                // A finished update leaves the card: the rows below keep their own progress and press state.
+                key(it.product.key) {
+                    val selected = if (inPane) it.product.key == selectedKey else null
+                    StageRow(it, sizeOf(it), { onOpen(it.app.slug) }, onAllowInstalls, selected)
+                }
             }
             val height = ButtonDefaults.MediumContainerHeight
             Button(

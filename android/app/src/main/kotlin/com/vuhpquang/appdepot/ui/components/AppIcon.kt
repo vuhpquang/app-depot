@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,10 +73,14 @@ private suspend fun loadIcon(url: String, cacheDir: File): ImageBitmap? = iconCa
 fun AppIcon(name: String, iconUrl: String?, size: Dp = DepotTokens.IconCard, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(DepotTokens.RadiusMd * (size / DepotTokens.IconCard))
     val cacheDir = LocalContext.current.cacheDir
-    val bitmap by produceState<ImageBitmap?>(iconUrl?.let { iconCache[it] }, iconUrl) {
-        if (iconUrl != null && value == null) value = loadIcon(iconUrl, cacheDir)
+    // Keyed: `produceState` keeps its old value when only its key changes, so a tile that is reused for another app
+    // (the update card's next row) went on showing the first app's icon.
+    val b = key(iconUrl) {
+        val bitmap by produceState(iconUrl?.let { iconCache[it] }) {
+            if (iconUrl != null && value == null) value = loadIcon(iconUrl, cacheDir)
+        }
+        bitmap
     }
-    val b = bitmap
     if (b != null) {
         Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.size(size).clip(shape))
     } else {
