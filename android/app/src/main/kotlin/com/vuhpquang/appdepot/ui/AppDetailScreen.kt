@@ -189,7 +189,7 @@ private fun LocalDetail(vm: AppDepotViewModel, row: AppRow, uninstall: (String) 
             }
         }
         Facts(row)
-        CardFooter(row.model, onAllowInstalls = { context.startSafely(vm.unknownSourcesIntent()) }, modifier = Modifier.fillMaxWidth())
+        CardFooter(row.model, onAllowInstalls = { context.startSafely(vm.unknownSourcesIntent()) }, onCancel = { vm.cancelInstall(slug) }, modifier = Modifier.fillMaxWidth())
         (row.state as? AppState.Skipped)?.let {
             Text(
                 stringResource(R.string.skipped_note, it.latest.version),

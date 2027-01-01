@@ -128,8 +128,13 @@ val AboutShape: RoundedPolygon get() = MaterialShapes.Cookie9Sided
 @Composable
 fun DepotProgress(activity: CardActivity, modifier: Modifier = Modifier) {
     val bar = modifier.fillMaxWidth()
-    if (activity is CardActivity.Downloading && activity.percent > 0) {
-        val p by animateFloatAsState(activity.percent / 100f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "download")
+    val percent = when (activity) {
+        is CardActivity.Downloading -> activity.percent
+        is CardActivity.WaitingForNetwork -> activity.percent
+        else -> 0
+    }
+    if (percent > 0 || activity is CardActivity.WaitingForNetwork) {
+        val p by animateFloatAsState(percent / 100f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "download")
         LinearWavyProgressIndicator(progress = { p }, modifier = bar)
     } else if (activity != CardActivity.WaitingForConfirm) {
         LinearWavyProgressIndicator(modifier = bar)

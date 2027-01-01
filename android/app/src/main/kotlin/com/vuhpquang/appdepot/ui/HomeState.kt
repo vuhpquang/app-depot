@@ -3,6 +3,7 @@ package com.vuhpquang.appdepot.ui
 import com.vuhpquang.appdepot.core.AppState
 import com.vuhpquang.appdepot.core.CatalogRelease
 import com.vuhpquang.appdepot.core.InstallProgress
+import com.vuhpquang.appdepot.core.canCancel
 
 /** The primary button on a card; null in [CardModel.action] means no button. */
 enum class CardAction { Install, Update, Open }
@@ -16,6 +17,7 @@ sealed interface CardActivity {
     /** App Depot's own update, held back until [count] other apps have finished. */
     data class WaitingForOthers(val count: Int) : CardActivity
     data class Downloading(val percent: Int) : CardActivity
+    data class WaitingForNetwork(val percent: Int) : CardActivity
     data object Verifying : CardActivity
     data object Installing : CardActivity
     data object WaitingForConfirm : CardActivity
@@ -29,6 +31,8 @@ data class CardModel(
     val activity: CardActivity? = null,
     val error: String? = null,
     val needsPermission: Boolean = false,
+    /** The install under way can still be stopped here. */
+    val canCancel: Boolean = false,
 )
 
 /**
@@ -59,13 +63,14 @@ fun cardModel(
     val activity = when (progress) {
         InstallProgress.Queued -> if (othersFirst > 0) CardActivity.WaitingForOthers(othersFirst) else CardActivity.Queued
         is InstallProgress.Downloading -> CardActivity.Downloading(progress.percent)
+        is InstallProgress.WaitingForNetwork -> CardActivity.WaitingForNetwork(progress.percent)
         InstallProgress.Verifying -> CardActivity.Verifying
         InstallProgress.Installing -> CardActivity.Installing
         InstallProgress.NeedsUserAction -> CardActivity.WaitingForConfirm
         else -> null
     }
     return when {
-        activity != null -> base.copy(action = null, activity = activity)
+        activity != null -> base.copy(action = null, activity = activity, canCancel = canCancel(progress))
         progress is InstallProgress.Failed -> base.copy(error = progress.message)
         progress == InstallProgress.NeedsPermission -> base.copy(needsPermission = true)
         else -> base

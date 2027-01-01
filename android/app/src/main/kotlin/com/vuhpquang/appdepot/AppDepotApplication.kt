@@ -12,19 +12,33 @@ import com.vuhpquang.appdepot.android.DepotApi
 import com.vuhpquang.appdepot.android.EventUploader
 import com.vuhpquang.appdepot.android.History
 import com.vuhpquang.appdepot.android.InstallCoordinator
+import com.vuhpquang.appdepot.android.InstallHost
+import com.vuhpquang.appdepot.android.InstallJobService
 import com.vuhpquang.appdepot.android.InstalledApps
+import com.vuhpquang.appdepot.android.Notifications
 import com.vuhpquang.appdepot.android.Pairing
 import com.vuhpquang.appdepot.android.PulseReporter
 import com.vuhpquang.appdepot.android.Settings
+import com.vuhpquang.appdepot.core.CatalogApp
 import com.vuhpquang.appdepot.core.DepotEvent
+import com.vuhpquang.appdepot.core.InstallProgress
+import com.vuhpquang.appdepot.core.PendingInstalls
 import com.vuhpquang.appdepot.core.SELF_SLUG
+import com.vuhpquang.appdepot.core.localApps
+import com.vuhpquang.appdepot.core.resumable
+import com.vuhpquang.appdepot.core.worksAlone
 import com.vuhpquang.appdepot.ui.parsePretendVersions
 import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.WeakReference
 
@@ -103,8 +117,48 @@ class AppDepotApplication : Application() {
 
     /** Process-wide: installs outlive any screen. */
     val coordinator: InstallCoordinator by lazy {
-        InstallCoordinator(this, history, installedApps, openScreen = ::openSystemScreen, onResult = { name, props -> pulse.track(name, props) })
+        InstallCoordinator(this, history, installHost, PendingInstalls(File(noBackupFilesDir, "pending-installs.txt")), installedApps)
             .also { it.installer.onConfirmExpired = ::closeExpiredConfirmation }
+    }
+
+    val notifier: DownloadNotifier by lazy { DownloadNotifier(this) { catalog.cached() } }
+
+    private val installHost = object : InstallHost {
+        override fun openScreen(intent: Intent) = openSystemScreen(intent)
+        override fun onWork(bytes: Long) = InstallJobService.schedule(this@AppDepotApplication, bytes)
+        override fun onResult(name: String, props: Map<String, Any?>) = pulse.track(name, props)
+
+        override fun onWaitingForUser(app: CatalogApp) {
+            val waiting = coordinator.progress.value.filterValues { it == InstallProgress.NeedsUserAction }.keys
+            val names = catalog.cached().filter { it.slug in waiting && it.slug != app.slug }.map { it.name }
+            Notifications.confirmInstall(this@AppDepotApplication, names + app.name)
+        }
+
+        override fun onResumable() {
+            scope.launch(Dispatchers.Main) { whenVisible { scope.launch { resumeInstalls() } } }
+        }
+
+        override fun onFailed(app: CatalogApp, message: String) {
+            if (foreground) return
+            Notifications.installFailed(this@AppDepotApplication, app.slug, app.name, message)
+            // Its card says the same.
+            scope.launch(Dispatchers.Main) { whenVisible { Notifications.clearFailed(this@AppDepotApplication, app.slug) } }
+        }
+    }
+
+    /**
+     * Goes on with the installs the user asked for that aren't finished: the process was ended, or an app waits for its
+     * confirmation (only when App Depot is on screen: nothing else can show it). Returns once they are under way.
+     */
+    suspend fun resumeInstalls() {
+        val started = coordinator.progress.value
+        val slugs = coordinator.pendingSlugs.filter { foreground || it !in started }
+        if (foreground) Notifications.clearConfirm(this)
+        if (slugs.isEmpty()) return
+        val apps = resumable(slugs, localApps(withContext(Dispatchers.IO) { catalog.cached() })) { installedApps.versionOf(it.appId) }
+        // What is installed by now, or gone from the catalog.
+        (slugs - apps.map { it.slug }.toSet()).filter { started[it] == null || started[it] == InstallProgress.NeedsUserAction }.forEach(coordinator::clear)
+        coordinator.resume(apps)?.let { work -> scope.launch { work() } }
     }
 
     /** Debug builds only: files/pretend.txt lines `slug=version` override an installed version. */
@@ -118,7 +172,15 @@ class AppDepotApplication : Application() {
         super.onCreate()
         pulse.start()
         if (settings.autoCheck) BackgroundScheduler.schedule(this)
-        DownloadNotifier(this) { catalog.cached() }.start(scope, coordinator.progress)
+        notifier.start(scope, coordinator.progress)
+        // The job must not start for nothing later: after App Depot's own update ended the process it ran in, or when
+        // nothing is left to do before it could run (no connection).
+        if (coordinator.pendingSlugs.isEmpty()) InstallJobService.cancel(this)
+        scope.launch {
+            coordinator.progress.map { worksAlone(it) }.distinctUntilChanged().drop(1).filter { !it }
+                .collect { if (!InstallJobService.running && !worksAlone(coordinator.progress.value)) InstallJobService.cancel(this@AppDepotApplication) }
+        }
+        whenVisible { scope.launch { resumeInstalls() } }
         scope.launch {
             // The process dies during a self-update, so the coordinator can't record it: detect it here.
             val state = getSharedPreferences("appdepot.state", MODE_PRIVATE)

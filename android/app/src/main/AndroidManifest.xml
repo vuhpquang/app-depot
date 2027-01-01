@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Live Update (Android 16+) for the install progress notification. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Downloads the user started go on when App Depot isn't on screen (InstallJobService). -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Uninstall from App Depot (the system still asks the user to confirm). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -36,5 +38,12 @@
         <receiver
             android:name=".android.InstallResultReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".android.CancelInstallsReceiver"
+            android:exported="false" />
+        <service
+            android:name=".android.InstallJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

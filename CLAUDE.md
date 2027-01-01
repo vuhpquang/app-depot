@@ -16,7 +16,7 @@ portfolio). Phase 2 = Android app in `android/`; phase 3 = macOS app (SwiftUI).
   Appearance, off by default). Pure Expressive layout logic: `ui/Stage.kt` (`StageTest`).
 - Install notification: `android/DownloadNotifier.kt` follows `InstallCoordinator.progress` through
   `core/DownloadBatch` (`DownloadNoticeTest`); channel `installs`; Live Update (`setRequestPromotedOngoing`,
-  API 36.1+, permission `POST_PROMOTED_NOTIFICATIONS`).
+  API 36.1+, permission `POST_PROMOTED_NOTIFICATIONS`); Cancel goes to `CancelInstallsReceiver`.
 - Tags `android-vX.Y.Z`, GitHub releases not marked Latest, asset `AppDepot-X.Y.Z-android.apk`.
 - Author/About strings follow the hub's `.claude/rules/app-shell.md`.
 - UI: `ui/` (Compose + navigation-compose; `AppDepotViewModel` is the one state holder). Card states are a
@@ -33,12 +33,27 @@ portfolio). Phase 2 = Android app in `android/`; phase 3 = macOS app (SwiftUI).
   says when a failure is over (that version or a newer one is installed, the app is uninstalled, the catalog offers another
   version, the user skips it); `InstallCoordinator.settle` applies it on every change of the shelf or the progress, and in
   `CheckWorker`. Packages installed or removed elsewhere reload the shelf (`packageChanges` in the view model).
-- Android drops the install confirmation without an error while App Depot is in the background (`BAL_BLOCK` in logcat), so it
-  waits in `AppDepotApplication.whenVisible` and opens on the way back; the progress notification says so meanwhile. An
-  unanswered one is abandoned after 5 minutes and closed (`closeExpiredConfirmation`). A background run that needs the user
-  leaves no progress behind (`outcomeProgress` = null), or the app would have no button and App Depot's own update would wait forever.
-- Android 15+ cuts a background app's network: a large download started in App Depot fails ("The download failed…") soon after
-  the user leaves it. Needs a user-initiated data transfer job; not done yet.
+- Android 15+ cuts a background app's network a few seconds after the user has left. So everything the user starts runs under one
+  user-initiated data transfer job (1.0.2, `android/InstallJobService.kt`, id 3001): it only keeps the process alive and online
+  while `worksAlone(progress)` (`InstallQueueTest`); the work stays in `InstallCoordinator`. Android takes the job only from a visible
+  app, and shows its notification: the same id as `DownloadNotifier`, so there is one. Background runs stay in WorkManager.
+- What the user asked for is kept in `noBackupFilesDir/pending-installs.txt` (`core/PendingInstalls.kt`) until it is done, failed or
+  cancelled: a new process (the job started again, or App Depot opened after "Stop" in Android's list of active apps) goes on with it in
+  `AppDepotApplication.resumeInstalls`. App Depot's own install leaves the list just before Android gets it.
+- Downloads go on from the partial file (`ApkDownloader`, rules in `core/Transfer.kt`): always through the catalog's address, because
+  GitHub's signed one expires; 5 waits (1 to 15 s) without a new byte, then the error. No network isn't a failed try: the card and the
+  notification say "Waiting for a connection…" (`NetworkGate.kt`). The file name holds the version and the hash; sha256 is checked on the
+  whole file each time, also after a resume.
+- Android drops the install confirmation without an error while App Depot is in the background (`BAL_BLOCK` in logcat), so that install is
+  **parked**: session given up, file kept, `NeedsUserAction`, a "Finish installing X" notification (id 1003), and the queue goes on with
+  the next app. On the way back the file is verified again and the confirmation opens. One opened but unanswered is abandoned after
+  5 minutes and closed (`closeExpiredConfirmation`). A background run that needs the user leaves no progress behind
+  (`outcomeProgress` = null), or the app would have no button and App Depot's own update would wait forever.
+- Cancel: X on the card (`canCancel`, until Android has the file), "Cancel" / "Cancel all" in the progress notification. An install that
+  fails while App Depot isn't on screen says so in a notification of its own.
+- Test servers: a debug build takes cleartext http (`src/debug/AndroidManifest.xml`), so Settings → Server can be `http://10.0.2.2:PORT`.
+  `files/pretend.txt` only changes what the list shows; the coordinator sees the real version and finishes at once, so a real
+  Update all needs a test catalog with higher versions. Play Protect may ask about an app it doesn't know, over any screen.
 - The catalog and the installed versions are one state (`core/Shelf.kt`, `ShelfTest`): never publish a catalog before its
   installed versions are read, or every card says "Install" for a moment (fixed in 1.0.0). The Mac reads both in one go.
 - Home list logic is pure in `ui/HomeList.kt` (`HomeListTest`): sort (`SortOrder`), layout (`HomeLayout`), sizes,

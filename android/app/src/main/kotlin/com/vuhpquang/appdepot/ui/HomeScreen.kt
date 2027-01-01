@@ -265,6 +265,7 @@ fun HomeScreen(
                             onOpen = onOpenApp,
                             onUpdateAll = vm::updateAll,
                             onAllowInstalls = { context.startSafely(vm.unknownSourcesIntent()) },
+                            onCancel = vm::cancelInstall,
                             modifier = gap.animateItem(),
                             inPane = inPane,
                             selectedKey = selectedKey,
@@ -276,11 +277,12 @@ fun HomeScreen(
                     val onAction = { action: CardAction -> handleAction(vm, context, slug, action) }
                     val onMenu = { a: MenuAction -> handleMenu(vm, context, item, a, uninstall) }
                     val onAllow = { context.startSafely(vm.unknownSourcesIntent()) }
+                    val onCancel = { vm.cancelInstall(slug) }
                     val selected = if (inPane) item.product.key == selectedKey else null
                     if (grid) {
-                        AppGridCard(item, showPlatforms, { onOpenApp(slug) }, onAction, onAllow, onMenu, mod, selected)
+                        AppGridCard(item, showPlatforms, { onOpenApp(slug) }, onAction, onAllow, onCancel, onMenu, mod, selected)
                     } else {
-                        AppCard(item, showPlatforms, position, { onOpenApp(slug) }, onAction, onAllow, onMenu, mod, selected)
+                        AppCard(item, showPlatforms, position, { onOpenApp(slug) }, onAction, onAllow, onCancel, onMenu, mod, selected)
                     }
                 }
                 if (staged.stage.isNotEmpty() && sections.local.isNotEmpty()) {

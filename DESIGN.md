@@ -90,7 +90,8 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
   and progress bar: nothing may start at the edge of a rounded surface.
 - `AppCard` (one link of a connected group, `groupPosition`), `AppGridCard` (extra-large tile),
   `ActionButton` (Expressive button shapes, cross-fades between Install/Update/Open), pill `StatusChip`.
-- `DepotProgress` — `LinearWavyProgressIndicator`, determinate while downloading.
+- `DepotProgress` — `LinearWavyProgressIndicator`, determinate while downloading. Cancel (X icon button) sits at the
+  end of its row until Android has the file; "Waiting for a connection…" keeps the bar where it was.
 - Platform filter — connected toggle buttons, equal halves while both labels fit; with a large font the longer label gets
   the room it needs (`connectedWidths`, `StageTest`), then both wrap before the count ("This phone / · 5"). Never cut.
 - Detail: soft-burst hero, `SplitButtonLayout` (Update / Install / Open + menu: Skip, Uninstall, Share,
@@ -100,7 +101,8 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
 - Install notification (`android/DownloadNotifier.kt`, model `core/DownloadNotice.kt`, `DownloadNoticeTest`):
   one per batch; Android 16+ = segmented `ProgressStyle` (a segment per app, the app's icon as the
   tracker) promoted as a Live Update with a "42%" chip; older = classic progress bar. Channel `installs`
-  (default importance, silent).
+  (default importance, silent). One action, Cancel ("Cancel all" for several). An app that waits for Android's
+  confirmation leaves it and has its own "Finish installing X"; a failure nobody saw has "Couldn't install X".
 
 ## 6. Layout and density
 

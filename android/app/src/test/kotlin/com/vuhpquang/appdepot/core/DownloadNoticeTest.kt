@@ -59,8 +59,34 @@ class DownloadNoticeTest {
         assertEquals(DownloadNotice.Phase.Installing, n.phase)
     }
 
-    @Test fun waitingForTheUserIsTheConfirmPhase() {
-        val n = DownloadBatch().update(mapOf("zentask" to InstallProgress.NeedsUserAction))!!
-        assertEquals(DownloadNotice.Phase.Confirm, n.phase)
+    /** An app that waits for the user has its own notification; this one is about what is going on. */
+    @Test fun anAppThatWaitsForTheUserIsFinishedHere() {
+        assertNull(DownloadBatch().update(mapOf("zentask" to InstallProgress.NeedsUserAction)))
+        val b = DownloadBatch()
+        b.update(mapOf("zentask" to InstallProgress.Downloading(90), "wiki" to q))
+        val n = b.update(mapOf("zentask" to InstallProgress.NeedsUserAction, "wiki" to InstallProgress.Downloading(50)))!!
+        assertEquals("wiki", n.slug)
+        assertEquals(1, n.finished)
+        assertEquals(2, n.index)
+        assertEquals((100 + 45) / 2, n.overallPercent)
+    }
+
+    /** App Depot itself behind an app that waits for the user: nothing goes on, so nothing to show. */
+    @Test fun appDepotBehindAnAppThatWaitsForTheUserShowsNothing() =
+        assertNull(DownloadBatch().update(mapOf("zentask" to InstallProgress.NeedsUserAction, SELF_SLUG to q)))
+
+    @Test fun waitingForTheNetworkKeepsThePercent() {
+        val n = DownloadBatch().update(mapOf("zentask" to InstallProgress.WaitingForNetwork(50)))!!
+        assertEquals(DownloadNotice.Phase.WaitingForNetwork(50), n.phase)
+        assertEquals(45, n.overallPercent)
+        assertFalse(n.indeterminate)
+    }
+
+    @Test fun cancelCoversWhatIsNotHandedToAndroidYet() {
+        fun cancels(vararg p: Pair<String, InstallProgress>) = DownloadBatch().update(mapOf(*p))!!.cancels
+        assertEquals(1, cancels("zentask" to InstallProgress.Downloading(5)))
+        assertEquals(3, cancels("zentask" to InstallProgress.WaitingForNetwork(5), "wiki" to q, SELF_SLUG to q))
+        assertEquals(0, cancels("zentask" to InstallProgress.Installing))
+        assertEquals(1, cancels("zentask" to InstallProgress.Installing, "wiki" to q))
     }
 }

@@ -75,6 +75,20 @@ class HomeStateTest {
         assertNull(cardModel(s, InstallProgress.Installing).action)
     }
 
+    @Test fun waitingForTheNetworkKeepsThePercentAndCanBeCancelled() {
+        val m = cardModel(AppState.NotInstalled, InstallProgress.WaitingForNetwork(42))
+        assertEquals(CardActivity.WaitingForNetwork(42), m.activity)
+        assertNull(m.action)
+        assertTrue(m.canCancel)
+    }
+
+    @Test fun anInstallInAndroidsHandsHasNoCancel() {
+        assertTrue(cardModel(AppState.NotInstalled, InstallProgress.Queued).canCancel)
+        assertFalse(cardModel(AppState.NotInstalled, InstallProgress.Installing).canCancel)
+        assertFalse(cardModel(AppState.NotInstalled, InstallProgress.Failed("x")).canCancel)
+        assertFalse(cardModel(AppState.NotInstalled, null).canCancel)
+    }
+
     @Test fun failedKeepsTheButtonAndShowsTheMessage() {
         val m = cardModel(AppState.NotInstalled, InstallProgress.Failed("The download failed."))
         assertEquals(CardAction.Install, m.action)

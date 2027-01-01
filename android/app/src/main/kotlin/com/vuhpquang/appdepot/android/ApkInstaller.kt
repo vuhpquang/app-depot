@@ -22,8 +22,6 @@ data class SessionResult(val status: Int, val message: String?)
 
 class ApkInstaller(private val context: Context) {
     private val waiting = ConcurrentHashMap<Int, CompletableDeferred<SessionResult>>()
-    @Volatile var onPendingUserAction: (sessionId: Int) -> Unit = {}
-    @Volatile var onConfirmLaunched: (sessionId: Int) -> Unit = {}
     /** Nobody answered the confirmation in time; called on the main thread. */
     @Volatile var onConfirmExpired: () -> Unit = {}
     private val backgroundSessions = java.util.Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
@@ -78,6 +76,7 @@ class ApkInstaller(private val context: Context) {
                 return InstallOutcome.Failed("The install wasn't confirmed. Try again.", "not_confirmed")
             }
             return when (r.status) {
+                // Nobody was there to confirm it: a background run, or the user has left App Depot.
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> InstallOutcome.NeedsUserAction
                 PackageInstaller.STATUS_SUCCESS -> InstallOutcome.Success("")
                 PackageInstaller.STATUS_FAILURE_ABORTED -> InstallOutcome.Failed("Install cancelled", "cancelled")
@@ -120,27 +119,22 @@ class InstallResultReceiver : BroadcastReceiver() {
         val app = context.applicationContext as com.vuhpquang.appdepot.AppDepotApplication
         val coordinator = app.coordinator
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            if (!coordinator.installer.isInteractive(sessionId)) {
-                // Background run: never pop the confirm screen. Give up on the session; the worker posts a notification.
+            // A background run never pops the confirm screen; the worker posts a notification. And Android drops a
+            // confirmation opened while App Depot isn't on screen, without an error: the install would sit at
+            // "Installing…" until it timed out. So that session is given up too, and the coordinator keeps the file
+            // and starts a new one when the user is back.
+            if (!coordinator.installer.isInteractive(sessionId) || !app.foreground) {
                 runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) }
                 coordinator.installer.onResult(sessionId, PackageInstaller.STATUS_PENDING_USER_ACTION, null)
                 return
             }
             val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
             if (!coordinator.installer.isWaiting(sessionId)) return
-            coordinator.installer.onPendingUserAction(sessionId)
-            // In the background Android drops the confirmation without an error, and the install would sit at
-            // "Installing…" until it timed out. So it opens when App Depot is back on screen.
-            app.whenVisible {
-                if (coordinator.installer.isWaiting(sessionId)) {
-                    try {
-                        app.openSystemScreen(confirm)
-                        coordinator.installer.onConfirmLaunched(sessionId)
-                    } catch (e: Exception) {
-                        Log.w("ApkInstaller", "Couldn't open the install confirmation", e)
-                        coordinator.installer.onResult(sessionId, PackageInstaller.STATUS_FAILURE, "couldn't open the confirmation screen")
-                    }
-                }
+            try {
+                app.openSystemScreen(confirm)
+            } catch (e: Exception) {
+                Log.w("ApkInstaller", "Couldn't open the install confirmation", e)
+                coordinator.installer.onResult(sessionId, PackageInstaller.STATUS_FAILURE, "couldn't open the confirmation screen")
             }
             return
         }

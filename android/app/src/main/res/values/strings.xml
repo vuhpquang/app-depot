@@ -11,6 +11,13 @@
         <item quantity="other">%1$d app updates</item>
     </plurals>
     <string name="notif_updated_title">Updated %1$s to %2$s</string>
+    <string name="notif_confirm_title">Finish installing %1$s</string>
+    <plurals name="notif_confirm_title_many">
+        <item quantity="one">Finish installing %1$d app</item>
+        <item quantity="other">Finish installing %1$d apps</item>
+    </plurals>
+    <string name="notif_confirm_text">Confirm the install to continue</string>
+    <string name="notif_failed_title">Couldn\'t install %1$s</string>
     <string name="notif_finish_title">Tap to finish updating</string>
     <string name="notif_finish_text">%1$s needs your confirmation to install.</string>
 
@@ -69,9 +76,11 @@
         <item quantity="other">Updating %1$d other apps first</item>
     </plurals>
     <string name="progress_downloading">Downloading… %1$d%%</string>
+    <string name="progress_no_network">Waiting for a connection…</string>
     <string name="progress_verifying">Checking the download…</string>
     <string name="progress_installing">Installing…</string>
     <string name="progress_confirm">Confirm the install in the system dialog</string>
+    <string name="action_cancel_all">Cancel all</string>
     <string name="needs_permission">App Depot needs permission to install apps. Allow it, then come back.</string>
     <string name="action_allow_installs">Allow installs</string>
 
@@ -193,8 +202,6 @@
     <string name="notif_dl_downloading">Downloading %1$s</string>
     <string name="notif_dl_verifying">Checking %1$s</string>
     <string name="notif_dl_installing">Installing %1$s</string>
-    <string name="notif_dl_confirm">Finish installing %1$s</string>
-    <string name="notif_dl_confirm_text">Confirm the install to continue</string>
     <string name="notif_dl_batch">App %1$d of %2$d · %3$d%%</string>
     <string name="notif_dl_percent">%1$d%%</string>
     <!-- 0.5.0: tablets and wide windows -->

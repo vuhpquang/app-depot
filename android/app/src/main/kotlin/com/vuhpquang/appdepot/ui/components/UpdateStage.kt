@@ -47,6 +47,7 @@ fun UpdateStage(
     onOpen: (String) -> Unit,
     onUpdateAll: () -> Unit,
     onAllowInstalls: () -> Unit,
+    onCancel: (String) -> Unit,
     modifier: Modifier = Modifier,
     inPane: Boolean = false,
     selectedKey: String? = null,
@@ -69,7 +70,7 @@ fun UpdateStage(
                 // A finished update leaves the card: the rows below keep their own progress and press state.
                 key(it.product.key) {
                     val selected = if (inPane) it.product.key == selectedKey else null
-                    StageRow(it, sizeOf(it), { onOpen(it.app.slug) }, onAllowInstalls, selected, Modifier.padding(horizontal = rowEdge))
+                    StageRow(it, sizeOf(it), { onOpen(it.app.slug) }, onAllowInstalls, { onCancel(it.app.slug) }, selected, Modifier.padding(horizontal = rowEdge))
                 }
             }
             val height = ButtonDefaults.MediumContainerHeight
@@ -101,7 +102,8 @@ fun UpdateStage(
 /** Icon, name, "0.9.2 → 0.9.3 · 12 MB", and below it what the install is doing. Tapping opens the detail. */
 @Composable
 private fun StageRow(
-    item: ProductRow, size: String?, onOpen: () -> Unit, onAllowInstalls: () -> Unit, selected: Boolean?, modifier: Modifier = Modifier,
+    item: ProductRow, size: String?, onOpen: () -> Unit, onAllowInstalls: () -> Unit, onCancel: () -> Unit, selected: Boolean?,
+    modifier: Modifier = Modifier,
 ) {
     val m = item.model
     val from = m.installed
@@ -130,7 +132,7 @@ private fun StageRow(
                     if (versions != null) Text(versions, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            CardFooter(m, onAllowInstalls, Modifier.fillMaxWidth())
+            CardFooter(m, onAllowInstalls, onCancel, Modifier.fillMaxWidth())
         }
     }
 }

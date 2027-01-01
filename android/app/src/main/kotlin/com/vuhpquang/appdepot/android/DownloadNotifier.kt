@@ -24,10 +24,13 @@ import com.vuhpquang.appdepot.ui.iconFileName
 import com.vuhpquang.appdepot.ui.theme.DepotTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -35,19 +38,40 @@ import java.io.File
  * The install progress notification (Material 3 Expressive redesign, 2026-11-24). One ongoing
  * notification per batch: on Android 16+ a segmented `ProgressStyle` bar (one segment per app, the
  * current app's icon riding the bar) promoted as a Live Update with a "42%" chip; older Android
- * gets the classic progress bar. Gone as soon as nothing is queued or installing.
+ * gets the classic progress bar. Gone as soon as nothing is queued or installing. The job that keeps the
+ * installs going ([InstallJobService]) shows the same notification, under the same [ID].
  */
 class DownloadNotifier(
     private val context: Context,
     private val apps: () -> List<CatalogApp>,
 ) {
-    private var known: List<CatalogApp> = emptyList()
+    @Volatile private var known: List<CatalogApp> = emptyList()
+    private val batch = DownloadBatch()
+    /** Counts up to post the same notice once more. */
+    private val repost = MutableStateFlow(0)
+    private lateinit var scope: CoroutineScope
+    private lateinit var progress: StateFlow<Map<String, InstallProgress>>
+
+    private fun notice(p: Map<String, InstallProgress>) = synchronized(batch) { batch.update(p) }
+
+    /** The notification as it is now, for the job that keeps the installs going; null when there is nothing to do. */
+    fun current(): Notification? = notice(progress.value)?.let { build(it) }
+
+    /** The job took the notification with it, and the install is still waiting for a connection. */
+    fun repostAfterJob() {
+        scope.launch {
+            delay(2 * UPDATE_INTERVAL_MS)
+            repost.update { it + 1 }
+        }
+    }
 
     fun start(scope: CoroutineScope, progress: StateFlow<Map<String, InstallProgress>>) {
-        val batch = DownloadBatch()
+        this.scope = scope
+        this.progress = progress
         scope.launch {
-            progress.map { batch.update(it) }
+            combine(progress.map(::notice), repost, ::Pair)
                 .distinctUntilChanged()
+                .map { it.first }
                 .conflate()
                 .collect { n ->
                     if (n == null) cancel() else post(n)
@@ -61,7 +85,10 @@ class DownloadNotifier(
     @SuppressLint("MissingPermission") // areNotificationsEnabled() covers the runtime permission
     private fun post(n: DownloadNotice) {
         val nm = NotificationManagerCompat.from(context)
-        if (!nm.areNotificationsEnabled()) return
+        if (nm.areNotificationsEnabled()) nm.notify(ID, build(n))
+    }
+
+    private fun build(n: DownloadNotice): Notification {
         ensureChannel()
         // The catalog is a file read: keep it, and read it again only for an app it doesn't know yet.
         val app = known.firstOrNull { it.slug == n.slug } ?: apps().also { known = it }.firstOrNull { it.slug == n.slug }
@@ -69,21 +96,20 @@ class DownloadNotifier(
         val title = context.getString(
             when (n.phase) {
                 DownloadNotice.Phase.Queued -> R.string.notif_dl_queued
-                is DownloadNotice.Phase.Downloading -> R.string.notif_dl_downloading
+                is DownloadNotice.Phase.Downloading, is DownloadNotice.Phase.WaitingForNetwork -> R.string.notif_dl_downloading
                 DownloadNotice.Phase.Verifying -> R.string.notif_dl_verifying
                 DownloadNotice.Phase.Installing -> R.string.notif_dl_installing
-                DownloadNotice.Phase.Confirm -> R.string.notif_dl_confirm
             },
             name,
         )
         val text = when {
-            n.phase == DownloadNotice.Phase.Confirm -> context.getString(R.string.notif_dl_confirm_text)
+            n.phase is DownloadNotice.Phase.WaitingForNetwork -> context.getString(R.string.progress_no_network)
             n.total > 1 -> context.getString(R.string.notif_dl_batch, n.index, n.total, n.overallPercent)
             n.phase is DownloadNotice.Phase.Downloading -> context.getString(R.string.notif_dl_percent, n.overallPercent)
             else -> null
         }
         val icon = app?.iconUrl?.let(::cachedIcon)
-        val notification = if (Build.VERSION.SDK_INT >= 36) {
+        return if (Build.VERSION.SDK_INT >= 36) {
             progressStyle(n, title, text, icon)
         } else {
             NotificationCompat.Builder(context, CHANNEL_ID)
@@ -97,10 +123,21 @@ class DownloadNotifier(
                 .setSilent(true)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setContentIntent(homeIntent())
+                .apply { cancelLabel(n)?.let { addAction(0, it, cancelIntent()) } }
                 .build()
         }
-        nm.notify(ID, notification)
     }
+
+    /** Cancel stops everything this notification speaks for; nothing once Android has the last app. */
+    private fun cancelLabel(n: DownloadNotice): String? = when (n.cancels) {
+        0 -> null
+        1 -> context.getString(R.string.action_cancel)
+        else -> context.getString(R.string.action_cancel_all)
+    }
+
+    private fun cancelIntent(): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, CancelInstallsReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     @SuppressLint("NewApi") // called on API 36+ only
     private fun progressStyle(n: DownloadNotice, title: String, text: String?, icon: Bitmap?): Notification {
@@ -121,6 +158,7 @@ class DownloadNotifier(
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(homeIntent())
+            .apply { cancelLabel(n)?.let { addAction(Notification.Action.Builder(null, it, cancelIntent()).build()) } }
             // Live Update: an install is an ongoing task the user started; the chip says "42%".
             .setShortCriticalText(context.getString(R.string.notif_dl_percent, n.overallPercent))
             .also { if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) it.setRequestPromotedOngoing(true) }
@@ -154,10 +192,10 @@ class DownloadNotifier(
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private companion object {
-        const val CHANNEL_ID = "installs"
+    companion object {
         const val ID = 3001
-        const val SEGMENT = 100
-        const val UPDATE_INTERVAL_MS = 500L
+        private const val CHANNEL_ID = "installs"
+        private const val SEGMENT = 100
+        private const val UPDATE_INTERVAL_MS = 500L
     }
 }

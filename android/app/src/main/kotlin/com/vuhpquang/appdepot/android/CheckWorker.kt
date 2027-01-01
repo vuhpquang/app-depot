@@ -118,7 +118,8 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                     app.coordinator.clear(a.slug) // only finished ones; Failed stays visible in the app
                 }
                 InstallOutcome.NeedsUserAction, InstallOutcome.NeedsPermission -> if (version != null) needsYou[a.slug] = version
-                is InstallOutcome.Failed -> if (version != null) failed[a.slug] = version
+                // Cancelled from the notification: the user doesn't want it done for them, so not again either.
+                is InstallOutcome.Failed, InstallOutcome.Cancelled -> if (version != null) failed[a.slug] = version
                 null -> {} // already busy elsewhere (the user is installing it)
             }
         }

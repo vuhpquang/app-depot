@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -67,6 +68,7 @@ fun AppCard(
     onClick: () -> Unit,
     onAction: (CardAction) -> Unit,
     onAllowInstalls: () -> Unit,
+    onCancel: () -> Unit,
     onMenu: (MenuAction) -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
@@ -101,7 +103,7 @@ fun AppCard(
             }
             StatusLine(item.model, onTint = selected == true)
             if (showPlatforms) PlatformBadges(item.product.platforms(ANDROID), ANDROID)
-            CardFooter(item.model, onAllowInstalls)
+            CardFooter(item.model, onAllowInstalls, onCancel)
         }
     }
 }
@@ -114,6 +116,7 @@ fun AppGridCard(
     onClick: () -> Unit,
     onAction: (CardAction) -> Unit,
     onAllowInstalls: () -> Unit,
+    onCancel: () -> Unit,
     onMenu: (MenuAction) -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
@@ -149,7 +152,7 @@ fun AppGridCard(
                     )
                     else -> Spacer(Modifier.height(DepotTokens.SpaceMd))
                 }
-                CardFooter(m, onAllowInstalls, Modifier.fillMaxWidth(), errorAlign = TextAlign.Center)
+                CardFooter(m, onAllowInstalls, onCancel, Modifier.fillMaxWidth(), errorAlign = TextAlign.Center)
                 when {
                     m.activity != null || m.needsPermission -> Unit
                     !item.isLocal -> WebButton(Modifier.fillMaxWidth(), onTint = selected == true) { onMenu(MenuAction.OpenOnWeb) }
@@ -266,20 +269,30 @@ fun activityLabel(a: CardActivity): String = when (a) {
     CardActivity.Queued -> stringResource(R.string.progress_queued)
     is CardActivity.WaitingForOthers -> pluralStringResource(R.plurals.progress_waiting_for_others, a.count, a.count)
     is CardActivity.Downloading -> stringResource(R.string.progress_downloading, a.percent)
+    is CardActivity.WaitingForNetwork -> stringResource(R.string.progress_no_network)
     CardActivity.Verifying -> stringResource(R.string.progress_verifying)
     CardActivity.Installing -> stringResource(R.string.progress_installing)
     CardActivity.WaitingForConfirm -> stringResource(R.string.progress_confirm)
 }
 
-/** Progress (wavy), the permission prompt or the last error. */
+/** Progress (wavy) with Cancel, the permission prompt or the last error. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CardFooter(model: CardModel, onAllowInstalls: () -> Unit, modifier: Modifier = Modifier, errorAlign: TextAlign = TextAlign.Start) {
+fun CardFooter(
+    model: CardModel, onAllowInstalls: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, errorAlign: TextAlign = TextAlign.Start,
+) {
     if (model.activity == null && !model.needsPermission && model.error == null) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
         model.activity?.let { a ->
-            Text(activityLabel(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            DepotProgress(a)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
+                    Text(activityLabel(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DepotProgress(a)
+                }
+                if (model.canCancel) {
+                    IconButton(onCancel) { Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel)) }
+                }
+            }
         }
         if (model.needsPermission) {
             Text(stringResource(R.string.needs_permission), style = MaterialTheme.typography.bodySmall)

@@ -314,6 +314,11 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Stops [slug]'s download, or takes it out of the queue; the other apps go on. */
+    fun cancelInstall(slug: String) {
+        app.scope.launch { coordinator.cancel(slug) }
+    }
+
     /** App Depot updates last: every other available update goes first, through the same queue as Update all. */
     private fun updateSelfLast() {
         val updatable = home.value.updatable.map { it.app }
