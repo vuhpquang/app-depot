@@ -80,6 +80,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -89,6 +90,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vuhpquang.appdepot.R
@@ -345,10 +347,7 @@ private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
 private fun PlatformFilterRow(filter: PlatformFilter, counts: FilterCounts, onFilter: (PlatformFilter) -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.filter_label)
     val tablet = LocalIsTablet.current
-    Row(
-        modifier.fillMaxWidth().semantics { contentDescription = label },
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
+    ConnectedRow(modifier.fillMaxWidth().semantics { contentDescription = label }) {
         val n = PlatformFilter.entries.size
         PlatformFilter.entries.forEachIndexed { i, f ->
             val checked = filter == f
@@ -360,7 +359,9 @@ private fun PlatformFilterRow(filter: PlatformFilter, counts: FilterCounts, onFi
                     n - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
-                modifier = Modifier.weight(1f).heightIn(min = DepotTokens.TouchMin).semantics { role = Role.RadioButton },
+                modifier = Modifier.heightIn(min = DepotTokens.TouchMin).semantics { role = Role.RadioButton },
+                // Only seen when a large font needs the whole width; else the label sits in the middle of more room.
+                contentPadding = PaddingValues(DepotTokens.SpaceSm),
             ) {
                 Icon(
                     if (checked) Icons.Outlined.Check else if (f == PlatformFilter.Device) (if (tablet) Icons.Outlined.TabletAndroid else Icons.Outlined.PhoneAndroid) else Icons.Outlined.Apps,
@@ -372,11 +373,26 @@ private fun PlatformFilterRow(filter: PlatformFilter, counts: FilterCounts, onFi
                         PlatformFilter.Device -> stringResource(if (tablet) R.string.filter_tablet else R.string.filter_device, counts.device)
                         PlatformFilter.All -> stringResource(R.string.filter_all, counts.all)
                     },
-                    maxLines = 1,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.padding(start = ButtonDefaults.IconSpacing),
                 )
             }
         }
+    }
+}
+
+/** The buttons of a connected group side by side over the whole width, as tall as the tallest ([connectedWidths]). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConnectedRow(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { buttons, constraints ->
+    val gap = ButtonGroupDefaults.ConnectedSpaceBetween.roundToPx()
+    val widths = connectedWidths(constraints.maxWidth - gap * (buttons.size - 1), buttons.map { it.maxIntrinsicWidth(Constraints.Infinity) })
+    val height = buttons.indices.maxOf { buttons[it].minIntrinsicHeight(widths[it]) }
+    val placed = buttons.mapIndexed { i, b -> b.measure(Constraints.fixed(widths[i], height)) }
+    layout(constraints.maxWidth, height) {
+        var x = 0
+        placed.forEach { it.placeRelative(x, 0); x += it.width + gap }
     }
 }
 

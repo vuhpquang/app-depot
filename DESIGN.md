@@ -91,6 +91,8 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
 - `AppCard` (one link of a connected group, `groupPosition`), `AppGridCard` (extra-large tile),
   `ActionButton` (Expressive button shapes, cross-fades between Install/Update/Open), pill `StatusChip`.
 - `DepotProgress` — `LinearWavyProgressIndicator`, determinate while downloading.
+- Platform filter — connected toggle buttons, equal halves while both labels fit; with a large font the longer label gets
+  the room it needs (`connectedWidths`, `StageTest`), then both wrap before the count ("This phone / · 5"). Never cut.
 - Detail: soft-burst hero, `SplitButtonLayout` (Update / Install / Open + menu: Skip, Uninstall, Share,
   Release page), facts row (Installed · Latest · Download), What's New card, history as a connected list.
 - History grouped by day (`historyDays`, `dayLabel`), Settings sections as connected groups with
@@ -184,6 +186,7 @@ phone must not change).
   was not captured.
 - Android wide windows verified on 2026-12-29 on that AVD (API 36): light, dark, 850–1536 dp, upright, split at
   a third, half and two thirds. Samsung's own One UI and DeX windows were not available to test.
+- Android app names on the Home cards are cut short ("C…") next to the Install button from font size 1.5 at 360 dp.
 - Offscreen Mac renders show list titles in the inactive-window grey; check active colours on a live
   debug build.
 - The Mac app has no animation of its own, so no Reduce Motion handling is needed yet; add one through

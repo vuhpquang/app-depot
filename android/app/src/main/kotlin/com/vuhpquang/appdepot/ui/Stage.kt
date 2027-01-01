@@ -43,3 +43,19 @@ fun dayLabel(day: LocalDate, today: LocalDate): DayLabel = when (day) {
     today.minusDays(1) -> DayLabel.Yesterday
     else -> DayLabel.Date
 }
+
+/**
+ * Widths for connected toggle buttons in [room], from what each needs for its label on one line: equal while they all
+ * fit that way; else each gets what it needs and an equal share of the rest; else they share by need and wrap.
+ */
+fun connectedWidths(room: Int, needs: List<Int>): List<Int> {
+    val n = needs.size
+    val sum = needs.sum()
+    val widths = when {
+        needs.all { it <= room / n } -> needs.map { room / n }
+        sum <= room -> needs.map { it + (room - sum) / n }
+        else -> needs.map { (it.toLong() * room / sum).toInt() }
+    }
+    // What the division left over goes to the last one: the row stays as wide as the cards below it.
+    return widths.dropLast(1) + (widths.last() + room - widths.sum())
+}

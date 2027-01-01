@@ -148,8 +148,8 @@
     <string name="server_reset">Use vuhpquang.com</string>
     <string name="action_save">Save</string>
     <!-- 0.3.0: full catalog + platform filter -->
-    <string name="filter_device">This phone · %1$d</string>
-    <string name="filter_all">All · %1$d</string>
+    <string name="filter_device">This phone ·\u00A0%1$d</string>
+    <string name="filter_all">All ·\u00A0%1$d</string>
     <string name="filter_label">Show apps for</string>
     <string name="section_other_platforms">Other platforms</string>
     <string name="chip_not_on_device">Not on this phone</string>
@@ -198,7 +198,7 @@
     <string name="notif_dl_batch">App %1$d of %2$d · %3$d%%</string>
     <string name="notif_dl_percent">%1$d%%</string>
     <!-- 0.5.0: tablets and wide windows -->
-    <string name="filter_tablet">This tablet · %1$d</string>
+    <string name="filter_tablet">This tablet ·\u00A0%1$d</string>
     <string name="section_this_tablet">On this tablet</string>
     <string name="chip_not_on_tablet">Not on this tablet</string>
     <string name="empty_tablet">Nothing for this tablet yet</string>

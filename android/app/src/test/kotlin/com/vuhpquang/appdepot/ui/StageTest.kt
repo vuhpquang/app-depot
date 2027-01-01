@@ -83,4 +83,22 @@ class StageTest {
         assertEquals(DayLabel.Yesterday, dayLabel(today.minusDays(1), today))
         assertEquals(DayLabel.Date, dayLabel(today.minusDays(2), today))
     }
+
+    // --- Connected toggle buttons: widths for the space there is -------------------------------
+
+    @Test fun togglesShareTheRowEquallyWhileEveryLabelFits() {
+        assertEquals(listOf(168, 168), connectedWidths(336, listOf(150, 110)))
+        assertEquals(listOf(168, 168), connectedWidths(336, listOf(168, 10)))
+    }
+
+    @Test fun aLongLabelTakesRoomFromAShortOne() {
+        val (device, all) = connectedWidths(336, listOf(200, 110))
+        assertTrue(device >= 200 && all >= 110)
+        assertEquals(336, device + all)
+    }
+
+    @Test fun labelsThatCannotFitShareByLength() {
+        val w = connectedWidths(300, listOf(400, 200))
+        assertEquals(listOf(200, 100), w)
+    }
 }
