@@ -1,7 +1,7 @@
 # App Depot for macOS
 
 Installs and updates my macOS apps (Padlet, LaunchApp, Quickcast, ZenTask; shows Wisp and DevKit) from
-the live catalog at `https://vuhpquang.com/api/depot/catalog?platform=macos`. Every download is checked
+the live catalog at `https://vuhpquang.com/api/depot/catalog`. Every download is checked
 (size, SHA-256, bundle id, `codesign --strict`, and the signer: the installed copy's designated
 requirement, or the catalog's `signer` for a first install) before it replaces anything.
 
