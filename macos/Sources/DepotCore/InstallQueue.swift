@@ -25,6 +25,21 @@ public func isBusy(_ p: InstallProgress?) -> Bool {
     }
 }
 
+/// What an install set out to do: from the installed version (nil = a first install) to the catalog's.
+public struct InstallAttempt: Equatable, Sendable {
+    public var from: String?, to: String?
+    public init(from: String?, to: String?) { self.from = from; self.to = to }
+}
+
+/// True once a failed attempt says nothing about the app any more: the Mac has that version or a newer one
+/// (however it got there), the app was removed, or the catalog offers another version. Until then the user may
+/// not have seen the failure, so it stays.
+public func attemptIsOver(_ attempt: InstallAttempt, installed: String?, latest: String?) -> Bool {
+    guard attempt.to == latest else { return true }
+    guard let installed else { return attempt.from != nil }
+    return attempt.to.map { Versions.compare(installed, $0) >= 0 } ?? false
+}
+
 /// The slugs that may start now: not already busy, no duplicates, order kept.
 public func claimable(_ current: [String: InstallProgress], _ slugs: [String]) -> [String] {
     var seen = Set<String>()

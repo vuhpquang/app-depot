@@ -135,6 +135,7 @@ final class DepotModel {
         }
         installedVersions = versions
         installedURLs = urls
+        coordinator.settle(apps, installed: versions)
     }
 
     /// Snapshot runs: show these installed versions without looking at the disk.
@@ -228,6 +229,7 @@ final class DepotModel {
     func skip(_ app: CatalogApp) {
         guard app.platform == macPlatform, case let .updateAvailable(_, latest) = state(of: app) else { return }
         skipped[app.slug] = latest.version
+        coordinator.clear(app.slug)   // "Try again" makes no sense on a version the user doesn't want
     }
 
     func undoSkip(_ app: CatalogApp) { skipped[app.slug] = nil }

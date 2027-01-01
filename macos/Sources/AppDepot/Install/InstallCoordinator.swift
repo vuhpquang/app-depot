@@ -22,6 +22,8 @@ final class InstallCoordinator {
     @ObservationIgnored private var selfWaiting = false
 
     @ObservationIgnored private var tail: Task<Void, Never>?
+    /// What the last install of each app set out to do; tells when its failure is out of date (`settle`).
+    @ObservationIgnored private var attempts: [String: InstallAttempt] = [:]
 
     init(installer: AppInstalling, location: InstallLocation, events: EventSink?) {
         self.installer = installer
@@ -35,6 +37,23 @@ final class InstallCoordinator {
     /// Forget a finished / failed state once it has been shown.
     func clear(_ slug: String) {
         if !isBusy(progress[slug]) { progress[slug] = nil }
+    }
+
+    /// Drops results that no longer hold for what is installed and offered: finished installs, and failures
+    /// whose attempt is over. Left behind, they showed an old error and kept the app out of background updates.
+    func settle(_ apps: [CatalogApp], installed: [String: String]) {
+        let latest = Dictionary(apps.map { ($0.slug, $0.latest?.version) }, uniquingKeysWith: { a, _ in a })
+        for (slug, p) in progress {
+            switch p {
+            case .done:
+                progress[slug] = nil
+            case .failed:
+                if let attempt = attempts[slug], attemptIsOver(attempt, installed: installed[slug], latest: latest[slug] ?? nil) {
+                    progress[slug] = nil
+                }
+            default: break
+            }
+        }
     }
 
     /// Installs or updates one app. nil when it was already queued or running, or has no install path.
@@ -96,6 +115,7 @@ final class InstallCoordinator {
 
     private func runOne(_ app: CatalogApp, interactive: Bool) async -> InstallOutcome {
         let from = location.installedVersion(of: app)
+        attempts[app.slug] = InstallAttempt(from: from, to: app.latest?.version)
         // A second request queued behind the first one: the work is already done.
         if let latest = app.latest?.version, from == latest { return .success(version: latest) }
         let outcome = await installer.install(app, interactive: interactive) { [weak self] step in

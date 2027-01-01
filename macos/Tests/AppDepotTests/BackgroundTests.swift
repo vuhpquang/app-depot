@@ -77,6 +77,42 @@ final class RecordingNotifier: Notifying {
         #expect(installer.calls == ["b"])
     }
 
+    @Test func aFailureGoesAwayOnceTheAppWasUpdatedAnotherWay() async throws {
+        let apps = [entry("a", name: "Alpha"), entry("b", name: "Beta")]
+        for app in apps { installer.results[app.slug] = .failed("Quit \(app.name) to finish updating") }
+        let model = try make(apps: apps, autoInstall: false).model
+        await model.refresh()
+        await model.coordinator.updateAll(apps)
+        model.rescanInstalled()
+        #expect(model.row("a").map(model.card)?.error == "Quit Alpha to finish updating", "nothing changed: the user may not have seen it")
+
+        try FileManager.default.removeItem(at: tmp.url.appendingPathComponent("Alpha.app"))
+        _ = try makeBundle(in: tmp.url, name: "Alpha", bundleId: "com.test.a", version: "2.0.0")
+        model.rescanInstalled()
+        let card = try #require(model.row("a").map(model.card))
+        #expect(card.chip == .upToDate)
+        #expect(card.error == nil)
+        #expect(model.row("b").map(model.card)?.error == "Quit Beta to finish updating")
+    }
+
+    @Test func skippingAVersionDropsItsFailure() async throws {
+        installer.results["a"] = .failed("The download was damaged. Try again.")
+        let app = entry("a", name: "Alpha")
+        let model = try make(apps: [app], autoInstall: false).model
+        await model.refresh()
+        await model.coordinator.install(app)
+        model.skip(app)
+        #expect(model.row("a").map(model.card)?.error == nil)
+    }
+
+    @Test func anAppUpdatedByHandIsStillUpdatedInTheBackgroundLater() async throws {
+        let app = entry("b", name: "Beta")
+        let run = try make(apps: [app], autoInstall: true)
+        await run.model.coordinator.install(app)
+        await run.run()
+        #expect(installer.calls == ["b", "b"], "a finished install doesn't count as one in progress")
+    }
+
     @Test func selfUpdateRunsLastAndNotWhileTheUserIsInTheApp() async throws {
         let count = Ref(0)
         let apps = [entry(selfSlug, name: "App Depot", latest: "0.2.0"), entry("b", name: "Beta")]
