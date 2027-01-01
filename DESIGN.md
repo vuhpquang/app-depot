@@ -90,6 +90,10 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
   and progress bar: nothing may start at the edge of a rounded surface.
 - `AppCard` (one link of a connected group, `groupPosition`), `AppGridCard` (extra-large tile),
   `ActionButton` (Expressive button shapes, cross-fades between Install/Update/Open), pill `StatusChip`.
+- A name on Home is never cut. `AppCard` has its button beside the name while the widest word of any name in the list fits
+  there (a name may wrap between words); with a large font all buttons of the list move below the text, to the end of
+  the status line, or under it when that line is full (`buttonPlace`, `CardFitTest`; measured by `rememberCardFit`).
+  Gallery tiles get wider, so fewer columns. The tagline is what gives way: two lines, then "…".
 - `DepotProgress` — `LinearWavyProgressIndicator`, determinate while downloading. Cancel (X icon button) sits at the
   end of its row until Android has the file; "Waiting for a connection…" keeps the bar where it was.
 - Platform filter — connected toggle buttons, equal halves while both labels fit; with a large font the longer label gets
@@ -188,7 +192,6 @@ phone must not change).
   was not captured.
 - Android wide windows verified on 2026-12-29 on that AVD (API 36): light, dark, 850–1536 dp, upright, split at
   a third, half and two thirds. Samsung's own One UI and DeX windows were not available to test.
-- Android app names on the Home cards are cut short ("C…") next to the Install button from font size 1.5 at 360 dp.
 - Offscreen Mac renders show list titles in the inactive-window grey; check active colours on a live
   debug build.
 - The Mac app has no animation of its own, so no Reduce Motion handling is needed yet; add one through

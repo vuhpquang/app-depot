@@ -38,26 +38,36 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.vuhpquang.appdepot.R
 import com.vuhpquang.appdepot.core.ANDROID
+import com.vuhpquang.appdepot.ui.ButtonPlace
 import com.vuhpquang.appdepot.ui.CardAction
 import com.vuhpquang.appdepot.ui.CardActivity
 import com.vuhpquang.appdepot.ui.CardModel
 import com.vuhpquang.appdepot.ui.GroupPosition
 import com.vuhpquang.appdepot.ui.MenuAction
 import com.vuhpquang.appdepot.ui.ProductRow
+import com.vuhpquang.appdepot.ui.buttonPlace
 import com.vuhpquang.appdepot.ui.productMenuActions
 import com.vuhpquang.appdepot.ui.theme.DepotTokens
+import com.vuhpquang.appdepot.ui.widestWord
 
 /** List card, one link of a connected group ([position] picks its corners). */
 @Composable
@@ -65,6 +75,7 @@ fun AppCard(
     item: ProductRow,
     showPlatforms: Boolean,
     position: GroupPosition,
+    fit: CardFit,
     onClick: () -> Unit,
     onAction: (CardAction) -> Unit,
     onAllowInstalls: () -> Unit,
@@ -79,31 +90,137 @@ fun AppCard(
             Modifier.padding(DepotTokens.SpaceMd).animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceMd)) {
-                AppIcon(app.name, app.iconUrl)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceXs / 2)) {
-                    Text(app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        app.tagline,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (item.isLocal) {
-                    ActionButton(item.model.action, onAction, onTint = selected == true)
-                } else {
-                    // An icon, not a labelled button: the row is narrow and the name must stay readable.
-                    IconButton({ onMenu(MenuAction.OpenOnWeb) }) {
-                        Icon(Icons.Outlined.Public, stringResource(R.string.action_open_web), tint = MaterialTheme.colorScheme.primary)
+            CardTop(
+                nameAndButton = fit.nameAndButton,
+                icon = { AppIcon(app.name, app.iconUrl) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceXs / 2)) {
+                        Text(app.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            app.tagline,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                }
-                AppMenu(productMenuActions(item), onMenu)
-            }
-            StatusLine(item.model, onTint = selected == true)
+                },
+                button = {
+                    if (item.isLocal) {
+                        ActionButton(item.model.action, onAction, onTint = selected == true)
+                    } else {
+                        // An icon, not a labelled button: the row is narrow and the name must stay readable.
+                        IconButton({ onMenu(MenuAction.OpenOnWeb) }) {
+                            Icon(Icons.Outlined.Public, stringResource(R.string.action_open_web), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                },
+                menu = { AppMenu(productMenuActions(item), onMenu) },
+                status = { StatusLine(item.model, onTint = selected == true) },
+            )
             if (showPlatforms) PlatformBadges(item.product.platforms(ANDROID), ANDROID)
             CardFooter(item.model, onAllowInstalls, onCancel)
+        }
+    }
+}
+
+/** What the cards of one list need so that no name and no button label is cut, in the user's font. */
+@Immutable
+data class CardFit(
+    /** A name and the button beside it, in px ([ButtonPlace.Beside]). */
+    val nameAndButton: Int,
+    /** The narrowest gallery tile: with a large font there are fewer, wider ones. */
+    val tile: Dp,
+)
+
+/**
+ * [CardFit] for the apps of [products]. It counts every button an app may get, not the one it has now, so nothing
+ * moves while one installs. [withUpdate]: cards with Update are in the list too, not on the stage.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun rememberCardFit(products: List<ProductRow>, withUpdate: Boolean): CardFit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val nameStyle = MaterialTheme.typography.titleMedium
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val (here, elsewhere) = products.partition { it.isLocal }.let { (a, b) -> a.map { it.app.name } to b.map { it.app.name } }
+    val labels = listOfNotNull(
+        stringResource(R.string.action_install), stringResource(R.string.action_open),
+        if (withUpdate) stringResource(R.string.action_update) else null,
+    )
+    val web = stringResource(R.string.action_web_page)
+    return remember(measurer, nameStyle, labelStyle, here, elsewhere, labels, web) {
+        with(density) {
+            val name = { s: String -> measurer.measure(s, nameStyle).size.width }
+            val label = { s: String -> measurer.measure(s, labelStyle).size.width }
+            // The buttons' own padding, the same on both sides.
+            val sides = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight).calculateLeftPadding(LayoutDirection.Ltr).roundToPx() * 2
+            val button = labels.maxOf(label) + sides
+            val webButton = label(web) + sides + (DepotTokens.IconSmall + DepotTokens.SpaceSm).roundToPx()
+            val row = maxOf(
+                if (here.isEmpty()) 0 else widestWord(here, name) + button,
+                if (elsewhere.isEmpty()) 0 else widestWord(elsewhere, name) + DepotTokens.TouchMin.roundToPx(),
+            )
+            val tile = maxOf(widestWord(here + elsewhere, name), button, if (elsewhere.isEmpty()) 0 else webButton)
+            CardFit(row, maxOf(DepotTokens.GridCellMin, tile.toDp() + DepotTokens.SpaceMd * 2))
+        }
+    }
+}
+
+/**
+ * Icon, name and tagline, button and menu on one line, the state and version under it. When the button would cut a name
+ * it moves below the text, which then has the whole width ([buttonPlace]). One layout for all three places, so the button
+ * keeps its state when the font or the window changes.
+ */
+@Composable
+private fun CardTop(
+    nameAndButton: Int,
+    icon: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    button: @Composable () -> Unit,
+    menu: @Composable () -> Unit,
+    status: @Composable () -> Unit,
+) = Layout(listOf(icon, text, button, menu, status)) { (icons, texts, buttons, menus, statuses), constraints ->
+    val gap = DepotTokens.SpaceMd.roundToPx()
+    val buttonGap = DepotTokens.SpaceXs.roundToPx()
+    val lineGap = DepotTokens.SpaceSm.roundToPx()
+    val width = constraints.maxWidth
+    val loose = Constraints(maxWidth = width)
+    val iconBox = icons.first().measure(loose)
+    val menuBox = menus.first().measure(loose)
+    val buttonBox = buttons.firstOrNull()?.measure(loose)?.takeIf { it.width > 0 }
+    val textRoom = width - iconBox.width - menuBox.width - gap * 2
+    val place = buttonPlace(
+        room = textRoom - buttonGap, need = nameAndButton, line = width,
+        status = statuses.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0, button = buttonBox?.width ?: 0, gap = gap,
+    )
+    val beside = buttonBox?.takeIf { place == ButtonPlace.Beside }
+    val below = buttonBox?.takeIf { place != ButtonPlace.Beside }
+
+    val textWidth = (textRoom - (beside?.let { it.width + buttonGap } ?: 0)).coerceAtLeast(0)
+    val textBox = texts.first().measure(Constraints.fixedWidth(textWidth))
+    val statusBox = statuses.firstOrNull()?.measure(loose)
+
+    val top = maxOf(iconBox.height, textBox.height, menuBox.height, beside?.height ?: 0)
+    val lower = if (statusBox == null && below == null) 0 else lineGap + when (place) {
+        ButtonPlace.Under -> (statusBox?.let { it.height + lineGap } ?: 0) + (below?.height ?: 0)
+        else -> maxOf(statusBox?.height ?: 0, below?.height ?: 0)
+    }
+    layout(width, top + lower) {
+        fun centred(height: Int) = (top - height) / 2
+        iconBox.placeRelative(0, centred(iconBox.height))
+        textBox.placeRelative(iconBox.width + gap, centred(textBox.height))
+        beside?.placeRelative(width - menuBox.width - buttonGap - beside.width, centred(beside.height))
+        menuBox.placeRelative(width - menuBox.width, centred(menuBox.height))
+        val second = top + lineGap
+        if (place == ButtonPlace.StatusLine && below != null) {
+            val height = maxOf(statusBox?.height ?: 0, below.height)
+            statusBox?.placeRelative(0, second + (height - statusBox.height) / 2)
+            below.placeRelative(width - below.width, second + (height - below.height) / 2)
+        } else {
+            statusBox?.placeRelative(0, second)
+            below?.placeRelative(width - below.width, top + lower - below.height)
         }
     }
 }
@@ -138,8 +255,7 @@ fun AppGridCard(
             ) {
                 AppIcon(item.app.name, item.app.iconUrl, size = DepotTokens.IconGrid)
                 Text(
-                    item.app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    item.app.name, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                 )
                 val m = item.model
                 if (showPlatforms) PlatformBadges(item.product.platforms(ANDROID), ANDROID)

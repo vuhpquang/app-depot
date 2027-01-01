@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import com.vuhpquang.appdepot.R
 import com.vuhpquang.appdepot.core.AppState
 import com.vuhpquang.appdepot.ui.ProductRow
@@ -123,7 +122,7 @@ private fun StageRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceMd)) {
                 AppIcon(item.app.name, item.app.iconUrl)
                 Column(Modifier.weight(1f)) {
-                    Text(item.app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.app.name, style = MaterialTheme.typography.titleMedium)
                     val versions = when {
                         from != null && to != null && size != null -> stringResource(R.string.stage_version_size, from, to, size)
                         from != null && to != null -> stringResource(R.string.stage_version, from, to)

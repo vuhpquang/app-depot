@@ -30,8 +30,8 @@ fun windowLayout(widthDp: Float): WindowLayout = when {
 }
 
 /**
- * The list pane in [WindowLayout.Panes]: a phone's width, a little more when there is room. Narrower than
- * 400 dp cuts off "Personal Wiki" next to its Install button.
+ * The list pane in [WindowLayout.Panes]: a phone's width, a little more when there is room. 400 dp
+ * keeps "Personal Wiki" on one line next to its Install button.
  */
 fun listPaneWidth(widthDp: Float): Float = (widthDp * 0.38f).coerceIn(400f, 440f)
 

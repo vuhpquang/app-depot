@@ -51,7 +51,7 @@ object DepotTokens {
     val IconHeader = 72.dp
     val IconGrid = 64.dp
 
-    /** Narrowest gallery cell: 2 columns on phones. */
+    /** Narrowest gallery cell: 2 columns on phones (`CardFit.tile` widens it for a large font). */
     val GridCellMin = 160.dp
 
     /** Widest a page of text, settings or history gets; wider panes centre it. */

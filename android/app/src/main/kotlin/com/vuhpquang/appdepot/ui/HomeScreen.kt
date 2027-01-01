@@ -99,6 +99,7 @@ import com.vuhpquang.appdepot.core.Product
 import com.vuhpquang.appdepot.ui.components.AppCard
 import com.vuhpquang.appdepot.ui.components.AppGridCard
 import com.vuhpquang.appdepot.ui.components.UpdateStage
+import com.vuhpquang.appdepot.ui.components.rememberCardFit
 import com.vuhpquang.appdepot.ui.theme.DepotTokens
 
 /**
@@ -217,6 +218,8 @@ fun HomeScreen(
             val staged = stageSplit(ui.sections, showStage = !searching && ui.query.isBlank())
             val sections = staged.sections
             val showPlatforms = ui.filter == PlatformFilter.All
+            // From every app the filter lists, not from what a search left of them: typing must not move the buttons.
+            val fit = rememberCardFit(ui.products.filter { it.isLocal || showPlatforms }, withUpdate = searching && updates > 0)
             val deviceEmpty = ui.loaded && !ui.refreshing && ui.products.isNotEmpty() && ui.counts.device == 0 &&
                 ui.filter == PlatformFilter.Device && ui.query.isBlank()
             val message = when {
@@ -228,7 +231,7 @@ fun HomeScreen(
             }
             LazyVerticalGrid(
                 state = pane.grid,
-                columns = if (grid) GridCells.Adaptive(DepotTokens.GridCellMin) else GridCells.Fixed(1),
+                columns = if (grid) GridCells.Adaptive(fit.tile) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = DepotTokens.SpaceMd + margin, end = DepotTokens.SpaceMd + margin, top = DepotTokens.SpaceSm, bottom = DepotTokens.SpaceXl),
                 // List cards are links of a connected group (a 2 dp gap); headers and the stage add their own space.
@@ -282,7 +285,7 @@ fun HomeScreen(
                     if (grid) {
                         AppGridCard(item, showPlatforms, { onOpenApp(slug) }, onAction, onAllow, onCancel, onMenu, mod, selected)
                     } else {
-                        AppCard(item, showPlatforms, position, { onOpenApp(slug) }, onAction, onAllow, onCancel, onMenu, mod, selected)
+                        AppCard(item, showPlatforms, position, fit, { onOpenApp(slug) }, onAction, onAllow, onCancel, onMenu, mod, selected)
                     }
                 }
                 if (staged.stage.isNotEmpty() && sections.local.isNotEmpty()) {
