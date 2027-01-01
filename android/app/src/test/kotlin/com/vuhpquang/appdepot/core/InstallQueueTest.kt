@@ -22,7 +22,7 @@ class InstallQueueTest {
             ran += a.slug
             if (a.slug == "b") InstallOutcome.Failed("boom") else InstallOutcome.Success("1.0")
         }
-        val events = mutableListOf<Pair<String, InstallProgress>>()
+        val events = mutableListOf<Pair<String, InstallProgress?>>()
         val results = runInstallQueue(listOf(app("a"), app("b"), app("c")), installer) { s, p -> events += s to p }
         assertEquals(listOf("a", "b", "c"), ran)
         assertEquals(InstallOutcome.Failed("boom"), results["b"])
@@ -38,7 +38,7 @@ class InstallQueueTest {
 
     @Test fun missingPermissionStopsTheQueue() = runTest {
         val ran = mutableListOf<String>()
-        val events = mutableListOf<Pair<String, InstallProgress>>()
+        val events = mutableListOf<Pair<String, InstallProgress?>>()
         runInstallQueue(listOf(app("a"), app("b")), { a -> ran += a.slug; InstallOutcome.NeedsPermission }) { s, p -> events += s to p }
         assertEquals(listOf("a"), ran)
         assertEquals(InstallProgress.NeedsPermission, events.last { it.first == "b" }.second)
@@ -54,6 +54,17 @@ class InstallQueueTest {
         assertEquals(listOf("a", "b"), ran)
         assertEquals(InstallOutcome.Failed("The install wasn't confirmed. Try again."), results["a"])
         assertEquals(InstallOutcome.Success("2"), results["b"])
+    }
+
+    /** A background run can't show Android's confirmation: it gives up, and the app must be free to update by hand. */
+    @Test fun anInstallGivenUpForTheUserLeavesNothingInFlight() = runTest {
+        val progress = mutableMapOf<String, InstallProgress>()
+        val results = runInstallQueue(listOf(app("a"), app("b")), { a -> if (a.slug == "a") InstallOutcome.NeedsUserAction else InstallOutcome.Success("2") }) { s, p ->
+            if (p == null) progress -= s else progress[s] = p
+        }
+        assertEquals(InstallOutcome.NeedsUserAction, results["a"])
+        assertEquals(mapOf<String, InstallProgress>("b" to InstallProgress.Done("2")), progress)
+        assertTrue(selfMayStart(progress))
     }
 
     @Test fun secondRequestForBusySlugIsIgnored() {

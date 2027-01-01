@@ -8,19 +8,23 @@ import android.util.Log
 import com.vuhpquang.appdepot.core.CatalogApp
 import com.vuhpquang.appdepot.core.DepotEvent
 import com.vuhpquang.appdepot.core.EventSink
+import com.vuhpquang.appdepot.core.InstallAttempt
 import com.vuhpquang.appdepot.core.InstallOutcome
 import com.vuhpquang.appdepot.core.InstallProgress
 import com.vuhpquang.appdepot.core.SELF_SLUG
 import com.vuhpquang.appdepot.core.VerifyResult
 import com.vuhpquang.appdepot.core.claimable
+import com.vuhpquang.appdepot.core.endedAttempts
 import com.vuhpquang.appdepot.core.installFailedProps
 import com.vuhpquang.appdepot.core.installProps
+import com.vuhpquang.appdepot.core.outcomeProgress
 import com.vuhpquang.appdepot.core.runInstallQueue
 import com.vuhpquang.appdepot.core.safeFileSegment
 import com.vuhpquang.appdepot.core.selfMayStart
 import com.vuhpquang.appdepot.core.signerMatches
 import com.vuhpquang.appdepot.core.verifyDownload
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +60,8 @@ class InstallCoordinator(
     val progress: StateFlow<Map<String, InstallProgress>> = _progress.asStateFlow()
     // Written only while holding [lock], so there is at most one install in flight and one current slug.
     @Volatile private var currentSlug: String? = null
+    /** What the last install of each app set out to do; tells when its failure is out of date ([settle]). */
+    private val attempts = ConcurrentHashMap<String, InstallAttempt>()
 
     init {
         // Leftovers from a killed install; off the main thread, the Application creates us lazily from anywhere.
@@ -72,6 +78,10 @@ class InstallCoordinator(
 
     /** Forget a finished/failed state once the UI has shown it. */
     fun clear(slug: String) = _progress.update { it - slug }
+
+    /** Drops failures and permission prompts that no longer hold for what is installed ([versions]) and offered ([apps]). */
+    fun settle(apps: List<CatalogApp>, versions: Map<String, String?>) =
+        _progress.update { m -> endedAttempts(m, attempts, apps, versions).let { if (it.isEmpty()) m else m - it } }
 
     /** Marks the slugs that may start as Queued, atomically; returns them (empty when all are already busy). */
     private fun claim(slugs: List<String>): List<String> = synchronized(claimLock) {
@@ -127,7 +137,7 @@ class InstallCoordinator(
         val results = LinkedHashMap<String, InstallOutcome>()
         try {
             if (others.isNotEmpty()) {
-                results += lock.withLock { runInstallQueue(others, { a -> runOne(a, interactive) }) { slug, p -> set(slug, p) } }
+                results += lock.withLock { runInstallQueue(others, { a -> runOne(a, interactive) }) { slug, p -> if (p == null) clear(slug) else set(slug, p) } }
             }
         } catch (e: CancellationException) {
             unqueue(todo.map { it.slug })
@@ -157,8 +167,9 @@ class InstallCoordinator(
 
     private suspend fun runOneUnsafe(app: CatalogApp, interactive: Boolean): InstallOutcome {
         val release = app.latest
-        if (release == null) return finish(app, null, InstallOutcome.Failed("${app.name} has no release to install.", "no_release"))
         val fromVersion = installed.versionOf(app.appId)
+        attempts[app.slug] = InstallAttempt(fromVersion, release?.version)
+        if (release == null) return finish(app, null, InstallOutcome.Failed("${app.name} has no release to install.", "no_release"))
         // A second request queued behind the first one: the work is already done.
         if (fromVersion == release.version) {
             set(app.slug, InstallProgress.Done(release.version))
@@ -185,6 +196,7 @@ class InstallCoordinator(
             } catch (e: DamagedDownloadException) {
                 return finish(app, fromVersion, InstallOutcome.Failed("The download was damaged. Try again.", "damaged"))
             } catch (e: Exception) {
+                Log.w("InstallCoordinator", "Download of ${app.slug} failed", e)
                 return finish(app, fromVersion, InstallOutcome.Failed("The download failed. Check the connection and try again.", "download_failed"))
             }
             set(app.slug, InstallProgress.Verifying)
@@ -208,9 +220,9 @@ class InstallCoordinator(
 
     private fun finish(app: CatalogApp, from: String?, outcome: InstallOutcome): InstallOutcome {
         val to = app.latest?.version
+        outcomeProgress(outcome).let { if (it == null) clear(app.slug) else set(app.slug, it) }
         when (outcome) {
             is InstallOutcome.Success -> {
-                set(app.slug, InstallProgress.Done(outcome.version))
                 val type = when {
                     app.slug == SELF_SLUG -> "self_update"
                     from == null -> "install"
@@ -220,12 +232,10 @@ class InstallCoordinator(
                 onResult("app_install", installProps(app.slug, outcome.version, from))
             }
             is InstallOutcome.Failed -> {
-                set(app.slug, InstallProgress.Failed(outcome.message))
                 events.record(DepotEvent("install_failed", app.slug, from, to, outcome.message.take(2000)))
                 onResult("app_install_failed", installFailedProps(app.slug, to, outcome.reason))
             }
-            InstallOutcome.NeedsUserAction -> set(app.slug, InstallProgress.NeedsUserAction)
-            InstallOutcome.NeedsPermission -> set(app.slug, InstallProgress.NeedsPermission)
+            InstallOutcome.NeedsUserAction, InstallOutcome.NeedsPermission -> Unit
         }
         return outcome
     }

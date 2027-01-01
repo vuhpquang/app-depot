@@ -29,6 +29,16 @@ portfolio). Phase 2 = Android app in `android/`; phase 3 = macOS app (SwiftUI).
 - Android's own screens (install confirmation, "Install unknown apps") open through
   `AppDepotApplication.openSystemScreen`, inside App Depot's task while it is visible, so finishing them comes
   back to App Depot. A new task landed on the browser's leftover settings page.
+- An install's result is dropped when it is out of date, never by time (1.0.1): `core/InstallAttempt.kt` (`InstallAttemptTest`)
+  says when a failure is over (that version or a newer one is installed, the app is uninstalled, the catalog offers another
+  version, the user skips it); `InstallCoordinator.settle` applies it on every change of the shelf or the progress, and in
+  `CheckWorker`. Packages installed or removed elsewhere reload the shelf (`packageChanges` in the view model).
+- Android drops the install confirmation without an error while App Depot is in the background (`BAL_BLOCK` in logcat), so it
+  waits in `AppDepotApplication.whenVisible` and opens on the way back; the progress notification says so meanwhile. An
+  unanswered one is abandoned after 5 minutes and closed (`closeExpiredConfirmation`). A background run that needs the user
+  leaves no progress behind (`outcomeProgress` = null), or the app would have no button and App Depot's own update would wait forever.
+- Android 15+ cuts a background app's network: a large download started in App Depot fails ("The download failed…") soon after
+  the user leaves it. Needs a user-initiated data transfer job; not done yet.
 - The catalog and the installed versions are one state (`core/Shelf.kt`, `ShelfTest`): never publish a catalog before its
   installed versions are read, or every card says "Install" for a moment (fixed in 1.0.0). The Mac reads both in one go.
 - Home list logic is pure in `ui/HomeList.kt` (`HomeListTest`): sort (`SortOrder`), layout (`HomeLayout`), sizes,
@@ -99,6 +109,7 @@ swift build && swift test
 SIGN_IDENTITY=- ./build.sh                                  # dev build, ad-hoc (release.sh refuses these)
 APPDEPOT_SNAPSHOT=/tmp/shots .build/debug/AppDepot          # every screen → PNG, light + dark (fixture catalog)
 APPDEPOT_INSTALL_ROOT=/tmp/root .build/debug/AppDepot --install-slug padlet   # DEBUG: real verified install into /tmp/root
+DRY_RUN=1 INSTALL=1 macos/scripts/release.sh X.Y.Z docs/release-notes/macos-X.Y.Z.md  # preview in /Applications, nothing released
 INSTALL=1 macos/scripts/release.sh X.Y.Z docs/release-notes/macos-X.Y.Z.md    # tag macos-vX.Y.Z, release (not Latest), install
 scripts/depot-publish.sh app-depot-macos                    # from the hub, after the release
 ```
@@ -114,6 +125,9 @@ scripts/depot-publish.sh app-depot-macos                    # from the hub, afte
   refused ("This app can't be installed safely yet.") → `replace` quits only the running copy at that exact path.
   `ReplaceGuard` (DepotCore) is the gate: Wisp (`selfUpdates`), DevKit (`none`), local builds, skipped and
   up-to-date apps never reach the installer. App Depot itself goes through app-shell's `Updater`, last.
+- Results out of date are dropped as on Android (`attemptIsOver` in `DepotCore/InstallQueue.swift`, `InstallAttemptTests`):
+  `InstallCoordinator.settle` runs at the end of every `DepotModel.rescanInstalled()` and also drops finished installs, which
+  counted as busy and kept an app out of background updates.
 - `APPDEPOT_INSTALL_ROOT` confines every lookup and install to that folder (tests, dev). Tests use fakes
   (`AppProcessControlling`) and ad-hoc bundles built in temp folders; they never touch `/Applications`.
 - Background (`Background/`): 10 s after launch, then every 6 h while auto-check is on; auto-install (off by

@@ -47,10 +47,13 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
         val pretend = app.readPretend()
         val skipped = settings.skipped
-        val next: Map<String, AppState> = apps.associate { a ->
+        val versions: Map<String, String?> = apps.associate { a ->
             val real = if (a.slug == SELF_SLUG) app.versionName else app.installedApps.versionOf(a.appId)
-            a.slug to planFor(a, if (real != null) pretend[a.slug] ?: real else null, skipped[a.slug])
+            a.slug to if (real != null) pretend[a.slug] ?: real else null
         }
+        val next: Map<String, AppState> = apps.associate { a -> a.slug to planFor(a, versions[a.slug], skipped[a.slug]) }
+        // A failure that is out of date must not keep its app out of this run.
+        app.coordinator.settle(apps, versions)
         val n = next.values.count { it is AppState.UpdateAvailable }
         app.history.recordCheck(if (n == 1) "1 update" else "$n updates")
         app.uploader.flush()
@@ -112,7 +115,7 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             when (val o = outcomes[a.slug]) {
                 is InstallOutcome.Success -> {
                     Notifications.updated(app, a.slug, a.name, o.version)
-                    app.coordinator.clear(a.slug) // only finished ones; Failed / NeedsUserAction stay visible in the app
+                    app.coordinator.clear(a.slug) // only finished ones; Failed stays visible in the app
                 }
                 InstallOutcome.NeedsUserAction, InstallOutcome.NeedsPermission -> if (version != null) needsYou[a.slug] = version
                 is InstallOutcome.Failed -> if (version != null) failed[a.slug] = version

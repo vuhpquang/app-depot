@@ -66,21 +66,26 @@ fun selfMayStart(progress: Map<String, InstallProgress>, selfSlug: String = SELF
 fun planSelfUpdate(updatable: List<String>, selfSlug: String = SELF_SLUG): List<String> =
     updatable.filter { it != selfSlug }.distinct() + selfSlug
 
-fun outcomeProgress(o: InstallOutcome): InstallProgress = when (o) {
+/**
+ * What a finished install leaves on the card. Null: nothing. A background run that met Android's confirmation
+ * gave the install up, so the app goes back to its Update button; "Confirm the install" would never end.
+ */
+fun outcomeProgress(o: InstallOutcome): InstallProgress? = when (o) {
     is InstallOutcome.Success -> InstallProgress.Done(o.version)
     is InstallOutcome.Failed -> InstallProgress.Failed(o.message)
-    InstallOutcome.NeedsUserAction -> InstallProgress.NeedsUserAction
+    InstallOutcome.NeedsUserAction -> null
     InstallOutcome.NeedsPermission -> InstallProgress.NeedsPermission
 }
 
 /**
  * Runs the apps one at a time, self last. A failed app does not stop the rest; a missing
  * "Install unknown apps" permission does (every later app would hit the same wall).
+ * [onProgress] gets null when an app has nothing left to show.
  */
 suspend fun runInstallQueue(
     apps: List<CatalogApp>,
     installer: Installer,
-    onProgress: (slug: String, InstallProgress) -> Unit,
+    onProgress: (slug: String, InstallProgress?) -> Unit,
 ): Map<String, InstallOutcome> {
     val bySlug = apps.associateBy { it.slug }
     val order = orderForUpdateAll(apps.map { it.slug })

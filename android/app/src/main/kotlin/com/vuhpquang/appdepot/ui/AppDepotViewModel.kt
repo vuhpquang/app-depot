@@ -1,9 +1,13 @@
 package com.vuhpquang.appdepot.ui
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vuhpquang.appdepot.AppDepotApplication
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -168,7 +173,28 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     /** What to run again once "Install unknown apps" is granted; set only when an install stopped for it. */
     @Volatile private var afterPermission: (() -> Unit)? = null
 
+    /** The app the uninstall dialog is open for, and its version before. */
+    private var uninstalling: Pair<String, String?>? = null
+
+    /** An app installed, updated or removed while App Depot is open: by another installer, or an install we had given up on. */
+    private val packageChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val appId = intent.data?.schemeSpecificPart
+            if (catalog.orEmpty().any { it.appId == appId && it.platform == ANDROID }) viewModelScope.launch { shelf.reload() }
+        }
+    }
+
     init {
+        ContextCompat.registerReceiver(
+            application, packageChanges,
+            IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addAction(Intent.ACTION_PACKAGE_REMOVED); addDataScheme("package") },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        // Both ways round: the app may be updated after its install failed here, or while that install still waits.
+        viewModelScope.launch {
+            combine(shelf.shelf.filterNotNull(), coordinator.progress) { s, _ -> s }
+                .collect { coordinator.settle(localApps(it.apps), it.installed.versions) }
+        }
         viewModelScope.launch {
             shelf.show(withContext(Dispatchers.IO) { app.catalog.cached() })
             // The cached catalog already holds the notes of the version we just updated to.
@@ -336,12 +362,14 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
         if (slug == SELF_SLUG) return null
         val a = localApp(slug) ?: return null
         feature(Features.UNINSTALL)
+        uninstalling = slug to installed[slug]
         return Intent(Intent.ACTION_DELETE, Uri.parse("package:${a.appId}"))
     }
 
     /** Back from the uninstall dialog: re-read versions; a local-only history row if the app is gone. */
     fun afterUninstall(slug: String) {
-        val before = installed[slug]
+        val before = uninstalling?.takeIf { it.first == slug }?.second ?: installed[slug]
+        uninstalling = null
         viewModelScope.launch {
             shelf.reload()
             if (before != null && installed[slug] == null) {
@@ -354,6 +382,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     fun skipVersion(slug: String, version: String) {
         settings.skipped = settings.skipped + (slug to version)
         skipped.value = settings.skipped
+        coordinator.clear(slug) // "Try again" makes no sense on a version the user doesn't want
     }
 
     fun undoSkip(slug: String) {
@@ -504,6 +533,10 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     fun setShareUsage(on: Boolean) {
         app.pulse.setEnabled(on)
         _settings.update { it.copy(shareUsage = on) }
+    }
+
+    override fun onCleared() {
+        getApplication<Application>().unregisterReceiver(packageChanges)
     }
 
     companion object {
