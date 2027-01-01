@@ -77,8 +77,8 @@ fun AppDepotRoot(vm: AppDepotViewModel, shortcuts: Flow<Shortcut>) {
     // What the detail pane shows until an app is chosen. Kept once picked: an app that updates leaves the
     // top of the list, and the page being read must not change with it.
     var first by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(panes, ui.planned, ui.products) {
-        if (panes && ui.planned && first?.let(ui::product) == null) first = firstShown(stageSplit(ui.sections, showStage = true))
+    LaunchedEffect(panes, ui.loaded, ui.products) {
+        if (panes && ui.loaded && first?.let(ui::product) == null) first = firstShown(stageSplit(ui.sections, showStage = true))
     }
     val shown = when (route) {
         HOME -> first

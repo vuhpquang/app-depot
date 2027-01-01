@@ -29,6 +29,8 @@ portfolio). Phase 2 = Android app in `android/`; phase 3 = macOS app (SwiftUI).
 - Android's own screens (install confirmation, "Install unknown apps") open through
   `AppDepotApplication.openSystemScreen`, inside App Depot's task while it is visible, so finishing them comes
   back to App Depot. A new task landed on the browser's leftover settings page.
+- The catalog and the installed versions are one state (`core/Shelf.kt`, `ShelfTest`): never publish a catalog before its
+  installed versions are read, or every card says "Install" for a moment (fixed in 1.0.0). The Mac reads both in one go.
 - Home list logic is pure in `ui/HomeList.kt` (`HomeListTest`): sort (`SortOrder`), layout (`HomeLayout`), sizes,
   release-page URL (private repos served via `vuhpquang.com/api/depot/download/` → `vuhpquang.com/apps`),
   uninstall eligibility (installed, never App Depot itself), card "⋮" menu. Search folding (accent-insensitive,

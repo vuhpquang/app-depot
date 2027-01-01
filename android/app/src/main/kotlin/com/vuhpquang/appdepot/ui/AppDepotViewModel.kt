@@ -14,8 +14,10 @@ import com.vuhpquang.appdepot.core.CatalogApp
 import com.vuhpquang.appdepot.core.CatalogRelease
 import com.vuhpquang.appdepot.core.DepotEvent
 import com.vuhpquang.appdepot.core.InstallProgress
+import com.vuhpquang.appdepot.core.Installed
 import com.vuhpquang.appdepot.core.PairResult
 import com.vuhpquang.appdepot.core.SELF_SLUG
+import com.vuhpquang.appdepot.core.ShelfStore
 import com.vuhpquang.appdepot.core.othersInFlight
 import com.vuhpquang.appdepot.core.planSelfUpdate
 import com.vuhpquang.appdepot.core.planFor
@@ -52,10 +54,8 @@ data class HomeUi(
     val filter: PlatformFilter = PlatformFilter.Device,
     val refreshing: Boolean = false,
     val refreshFailed: Boolean = false,
-    /** True once a catalog (cached or fresh) has been read, so "no apps" isn't shown while loading. */
+    /** True once a catalog (cached or fresh) and the installed versions are read: no "no apps" or "Install" while loading. */
     val loaded: Boolean = false,
-    /** True once the installed versions are known too: before that every app looks not installed. */
-    val planned: Boolean = false,
     val updatingAll: Boolean = false,
     val layout: HomeLayout = HomeLayout.List,
     val sort: SortOrder = SortOrder.UpdatesFirst,
@@ -115,18 +115,16 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     private val coordinator = app.coordinator
     private val isDebuggable = app.isDebuggable
 
-    private val catalog = MutableStateFlow<List<CatalogApp>?>(null)
-    private val installed = MutableStateFlow<Map<String, String?>>(emptyMap())
-    private val launchable = MutableStateFlow<Set<String>>(emptySet())
+    /** The catalog and what is installed of it, published together ([ShelfStore]). */
+    private val shelf = ShelfStore(::readInstalled)
+    private val catalog: List<CatalogApp>? get() = shelf.shelf.value?.apps
+    private val installed: Map<String, String?> get() = shelf.shelf.value?.installed?.versions.orEmpty()
     private val refreshing = MutableStateFlow(false)
     private val refreshFailed = MutableStateFlow(false)
     private val updatingAll = MutableStateFlow(false)
     private val skipped = MutableStateFlow(settings.skipped)
 
     /** Layout, sort and search: how Home shows the list. */
-    private data class Inputs(
-        val apps: List<CatalogApp>?, val installed: Map<String, String?>, val launchable: Set<String>, val skipped: Map<String, String>,
-    )
     private data class View(val layout: HomeLayout, val sort: SortOrder, val query: String, val filter: PlatformFilter)
     private val view = MutableStateFlow(
         View(HomeLayout.fromKey(settings.layout), SortOrder.fromKey(settings.sort), "", PlatformFilter.fromKey(settings.platformFilter)),
@@ -136,21 +134,21 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     val versionCode: Long get() = app.versionCode
 
     val home: StateFlow<HomeUi> = combine(
-        combine(catalog, installed, launchable, skipped, ::Inputs),
+        combine(shelf.shelf, skipped, ::Pair),
         coordinator.progress,
         combine(refreshing, refreshFailed, updatingAll, ::Triple),
         view,
-    ) { (apps, inst, launch, skip), progress, (isRefreshing, failed, all), v ->
+    ) { (shelf, skip), progress, (isRefreshing, failed, all), v ->
+        val (versions, launchable) = shelf?.installed ?: Installed()
         // Rows are planned for this phone's entries only; the other platforms just get a product card.
-        val products = productRows(apps ?: emptyList(), ANDROID) { a -> rowFor(a, inst[a.slug], a.slug in launch, progress[a.slug], skip[a.slug], if (a.slug == SELF_SLUG) othersInFlight(progress) else 0) }
+        val products = productRows(shelf?.apps ?: emptyList(), ANDROID) { a -> rowFor(a, versions[a.slug], a.slug in launchable, progress[a.slug], skip[a.slug], if (a.slug == SELF_SLUG) othersInFlight(progress) else 0) }
         HomeUi(
             rows = sortRows(products.mapNotNull { it.row }, v.sort),
             products = products,
             filter = v.filter,
             refreshing = isRefreshing,
             refreshFailed = failed,
-            loaded = apps != null,
-            planned = apps != null && inst.keys.containsAll(localApps(apps).map { it.slug }),
+            loaded = shelf != null,
             updatingAll = all,
             layout = v.layout,
             sort = v.sort,
@@ -172,8 +170,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
-            catalog.value = withContext(Dispatchers.IO) { app.catalog.cached() }
-            reloadInstalled()
+            shelf.show(withContext(Dispatchers.IO) { app.catalog.cached() })
             // The cached catalog already holds the notes of the version we just updated to.
             maybeShowWhatsNew(fromCache = true)
             autoRefresh()
@@ -183,7 +180,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
             coordinator.progress.collect { map ->
                 val done = map.filterValues { it is InstallProgress.Done }.keys
                 if (done.isNotEmpty()) {
-                    reloadInstalled()
+                    shelf.reload()
                     done.forEach { coordinator.clear(it) }
                     loadHistory()
                 }
@@ -208,17 +205,16 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
             try {
                 val result = app.catalog.refresh()
                 result.onSuccess { apps ->
-                    catalog.value = apps
+                    shelf.show(apps)
                     refreshFailed.value = false
                     settings.lastChecked = System.currentTimeMillis()
                     _settings.update { it.copy(lastChecked = settings.lastChecked) }
                 }.onFailure {
                     refreshFailed.value = true
-                    if (catalog.value == null) catalog.value = emptyList()
+                    shelf.reload(orElse = emptyList())
                 }
-                reloadInstalled()
                 result.getOrNull()?.let(::localApps)?.let { apps ->
-                    val versions = installed.value
+                    val versions = installed
                     val skip = skipped.value
                     val n = apps.count { planFor(it, versions[it.slug], skip[it.slug]) is AppState.UpdateAvailable }
                     withContext(Dispatchers.IO) {
@@ -244,13 +240,13 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
      */
     private fun autoRefresh() {
         val stale = System.currentTimeMillis() - settings.lastChecked > RESUME_REFRESH_MS
-        if (catalog.value.isNullOrEmpty() || (settings.autoCheck && stale)) refresh()
+        if (catalog.isNullOrEmpty() || (settings.autoCheck && stale)) refresh()
     }
 
     /** Coming back to the app: pick up installs/uninstalls made elsewhere and a granted permission. */
     fun onResume() {
         viewModelScope.launch {
-            reloadInstalled()
+            shelf.reload()
             val canInstall = app.packageManager.canRequestPackageInstalls()
             val waiting = coordinator.progress.value.filterValues { it == InstallProgress.NeedsPermission }.keys
             if (canInstall && waiting.isNotEmpty()) {
@@ -259,33 +255,29 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
                 val retry = afterPermission
                 afterPermission = null
                 retry?.invoke()
-            } else if (catalog.value != null) {
+            } else if (catalog != null) {
                 autoRefresh()
             }
         }
     }
 
-    private suspend fun reloadInstalled() {
-        val apps = catalog.value?.let(::localApps) ?: return
-        val pretend = withContext(Dispatchers.IO) { app.readPretend() }
+    private suspend fun readInstalled(apps: List<CatalogApp>): Installed = withContext(Dispatchers.IO) {
+        val pretend = app.readPretend()
         val versions = HashMap<String, String?>()
-        val launch = HashSet<String>()
-        withContext(Dispatchers.IO) {
-            for (a in apps) {
-                // App Depot itself: the running copy is the installed one (the debug build has a .dev id).
-                val real = if (a.slug == SELF_SLUG) app.versionName else app.installedApps.versionOf(a.appId)
-                versions[a.slug] = if (real != null) pretend[a.slug] ?: real else null
-                if (a.slug != SELF_SLUG && app.installedApps.launchIntent(a.appId) != null) launch += a.slug
-            }
+        val launchable = HashSet<String>()
+        for (a in apps) {
+            // App Depot itself: the running copy is the installed one (the debug build has a .dev id).
+            val real = if (a.slug == SELF_SLUG) app.versionName else app.installedApps.versionOf(a.appId)
+            versions[a.slug] = if (real != null) pretend[a.slug] ?: real else null
+            if (a.slug != SELF_SLUG && app.installedApps.launchIntent(a.appId) != null) launchable += a.slug
         }
-        installed.value = versions
-        launchable.value = launch
+        Installed(versions, launchable)
     }
 
     // --- Installs ------------------------------------------------------------------------------
 
     /** This phone's catalog entry for [slug]; entries of other platforms are never installed, opened or removed. */
-    private fun localApp(slug: String): CatalogApp? = catalog.value?.firstOrNull { it.slug == slug && it.platform == ANDROID }
+    private fun localApp(slug: String): CatalogApp? = catalog?.firstOrNull { it.slug == slug && it.platform == ANDROID }
 
     fun install(slug: String) {
         val a = localApp(slug) ?: return
@@ -334,7 +326,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun recordOpen(slug: String) {
-        app.scope.launch { app.history.record(DepotEvent("open", appSlug = slug, toVersion = installed.value[slug])) }
+        app.scope.launch { app.history.record(DepotEvent("open", appSlug = slug, toVersion = installed[slug])) }
     }
 
     // --- Uninstall, skip, view ------------------------------------------------------------------
@@ -349,10 +341,10 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
 
     /** Back from the uninstall dialog: re-read versions; a local-only history row if the app is gone. */
     fun afterUninstall(slug: String) {
-        val before = installed.value[slug]
+        val before = installed[slug]
         viewModelScope.launch {
-            reloadInstalled()
-            if (before != null && installed.value[slug] == null) {
+            shelf.reload()
+            if (before != null && installed[slug] == null) {
                 withContext(Dispatchers.IO) { app.history.record(DepotEvent("uninstall", appSlug = slug, fromVersion = before)) }
                 loadHistory()
             }
@@ -401,7 +393,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     fun appName(slug: String?): String? = when (slug) {
         null -> null
         SELF_SLUG -> "App Depot"
-        else -> catalog.value?.firstOrNull { it.slug == slug }?.name ?: slug
+        else -> catalog?.firstOrNull { it.slug == slug }?.name ?: slug
     }
 
     // --- Settings ------------------------------------------------------------------------------
@@ -475,7 +467,7 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
     fun selfRow(): AppRow? = row(SELF_SLUG)
 
     private fun selfReleaseForRunningVersion(): CatalogRelease? =
-        catalog.value?.firstOrNull { it.slug == SELF_SLUG }?.latest?.takeIf { it.version == app.versionName }
+        catalog?.firstOrNull { it.slug == SELF_SLUG }?.latest?.takeIf { it.version == app.versionName }
 
     private fun maybeShowWhatsNew(fromCache: Boolean = false) {
         val current = app.versionName

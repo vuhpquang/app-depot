@@ -183,7 +183,6 @@ phone must not change).
   was not captured.
 - Android wide windows verified on 2026-12-29 on that AVD (API 36): light, dark, 850–1536 dp, upright, split at
   a third, half and two thirds. Samsung's own One UI and DeX windows were not available to test.
-- For a moment after a cold start, before the installed versions are read, every Android card says "Install".
 - Offscreen Mac renders show list titles in the inactive-window grey; check active colours on a live
   debug build.
 - The Mac app has no animation of its own, so no Reduce Motion handling is needed yet; add one through
