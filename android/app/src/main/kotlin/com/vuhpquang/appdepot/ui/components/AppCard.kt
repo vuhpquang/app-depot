@@ -149,14 +149,13 @@ fun AppGridCard(
                     )
                     else -> Spacer(Modifier.height(DepotTokens.SpaceMd))
                 }
-                if (m.activity != null || m.needsPermission || m.error != null) {
-                    CardFooter(m, onAllowInstalls, Modifier.fillMaxWidth())
-                } else if (!item.isLocal) {
-                    WebButton(Modifier.fillMaxWidth(), onTint = selected == true) { onMenu(MenuAction.OpenOnWeb) }
-                } else if (m.action != null) {
-                    ActionButton(m.action, onAction, Modifier.fillMaxWidth(), fill = true, onTint = selected == true)
-                } else {
-                    Spacer(Modifier.height(DepotTokens.TouchMin))
+                CardFooter(m, onAllowInstalls, Modifier.fillMaxWidth(), errorAlign = TextAlign.Center)
+                when {
+                    m.activity != null || m.needsPermission -> Unit
+                    !item.isLocal -> WebButton(Modifier.fillMaxWidth(), onTint = selected == true) { onMenu(MenuAction.OpenOnWeb) }
+                    // Also under an error: that is how the user tries again.
+                    m.action != null -> ActionButton(m.action, onAction, Modifier.fillMaxWidth(), fill = true, onTint = selected == true)
+                    else -> Spacer(Modifier.height(DepotTokens.TouchMin))
                 }
             }
             AppMenu(productMenuActions(item), onMenu, Modifier.align(Alignment.TopEnd))
@@ -275,7 +274,7 @@ fun activityLabel(a: CardActivity): String = when (a) {
 /** Progress (wavy), the permission prompt or the last error. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CardFooter(model: CardModel, onAllowInstalls: () -> Unit, modifier: Modifier = Modifier) {
+fun CardFooter(model: CardModel, onAllowInstalls: () -> Unit, modifier: Modifier = Modifier, errorAlign: TextAlign = TextAlign.Start) {
     if (model.activity == null && !model.needsPermission && model.error == null) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
         model.activity?.let { a ->
@@ -289,7 +288,7 @@ fun CardFooter(model: CardModel, onAllowInstalls: () -> Unit, modifier: Modifier
             }
         }
         model.error?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(it, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = errorAlign)
         }
     }
 }

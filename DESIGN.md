@@ -86,7 +86,8 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
 
 - `UpdateStage` — hero card on Home with each pending update (icon, `0.9.2 → 0.9.3 · 57 MB`, its own
   wavy progress) and Update all ("Update · 57 MB" when only one); `stageSplit` (pure, `StageTest`) keeps
-  those apps out of the list below.
+  those apps out of the list below. A row's rounded surface clips what is in it, so it reaches 8 dp past its text
+  and progress bar: nothing may start at the edge of a rounded surface.
 - `AppCard` (one link of a connected group, `groupPosition`), `AppGridCard` (extra-large tile),
   `ActionButton` (Expressive button shapes, cross-fades between Install/Update/Open), pill `StatusChip`.
 - `DepotProgress` — `LinearWavyProgressIndicator`, determinate while downloading.

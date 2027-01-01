@@ -57,15 +57,19 @@ fun UpdateStage(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
+        val edge = DepotTokens.SpaceLg - DepotTokens.SpaceXs
+        // A row is cut to its rounded shape, so that shape reaches past the text: on the same line, the corner took
+        // the first letter of an error. Beside the list the highlight shows, and it lines up with the button instead.
+        val rowEdge = if (inPane) edge else edge - DepotTokens.SpaceSm
         Column(
-            Modifier.padding(DepotTokens.SpaceLg - DepotTokens.SpaceXs).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            Modifier.padding(vertical = edge).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm),
         ) {
             rows.forEach {
                 // A finished update leaves the card: the rows below keep their own progress and press state.
                 key(it.product.key) {
                     val selected = if (inPane) it.product.key == selectedKey else null
-                    StageRow(it, sizeOf(it), { onOpen(it.app.slug) }, onAllowInstalls, selected)
+                    StageRow(it, sizeOf(it), { onOpen(it.app.slug) }, onAllowInstalls, selected, Modifier.padding(horizontal = rowEdge))
                 }
             }
             val height = ButtonDefaults.MediumContainerHeight
@@ -74,7 +78,7 @@ fun UpdateStage(
                 enabled = !running,
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = ButtonDefaults.contentPaddingFor(height),
-                modifier = Modifier.fillMaxWidth().padding(top = DepotTokens.SpaceSm).heightIn(min = height),
+                modifier = Modifier.fillMaxWidth().padding(start = edge, end = edge, top = DepotTokens.SpaceSm).heightIn(min = height),
             ) {
                 Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                 Text(
@@ -96,16 +100,18 @@ fun UpdateStage(
 
 /** Icon, name, "0.9.2 → 0.9.3 · 12 MB", and below it what the install is doing. Tapping opens the detail. */
 @Composable
-private fun StageRow(item: ProductRow, size: String?, onOpen: () -> Unit, onAllowInstalls: () -> Unit, selected: Boolean?) {
+private fun StageRow(
+    item: ProductRow, size: String?, onOpen: () -> Unit, onAllowInstalls: () -> Unit, selected: Boolean?, modifier: Modifier = Modifier,
+) {
     val m = item.model
     val from = m.installed
     val to = (item.row?.state as? AppState.UpdateAvailable)?.latest?.version
     val source = remember { MutableInteractionSource() }
-    val shape = MaterialTheme.shapes.large
-    val inset = if (selected == null) PaddingValues(vertical = DepotTokens.SpaceXs) else PaddingValues(DepotTokens.SpaceSm)
+    val shape = if (selected == null) MaterialTheme.shapes.medium else MaterialTheme.shapes.large
+    val inset = PaddingValues(horizontal = DepotTokens.SpaceSm, vertical = if (selected == null) DepotTokens.SpaceXs else DepotTokens.SpaceSm)
     Surface(
         onClick = onOpen,
-        modifier = Modifier.cardState(selected).focusRing(source, shape),
+        modifier = modifier.cardState(selected).focusRing(source, shape),
         shape = shape,
         color = if (selected == true) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer,
         contentColor = if (selected == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
