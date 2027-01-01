@@ -106,7 +106,7 @@ git add macos/VERSION "$PLIST"
 if ! git diff --cached --quiet; then
     git commit -q -m "release: $TAG
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 fi
 COMMITTED=1
 trap - EXIT
