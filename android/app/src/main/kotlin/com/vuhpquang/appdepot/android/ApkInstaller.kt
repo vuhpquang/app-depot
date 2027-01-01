@@ -24,10 +24,15 @@ class ApkInstaller(private val context: Context) {
     private val waiting = ConcurrentHashMap<Int, CompletableDeferred<SessionResult>>()
     @Volatile var onPendingUserAction: (sessionId: Int) -> Unit = {}
     @Volatile var onConfirmLaunched: (sessionId: Int) -> Unit = {}
+    /** Nobody answered the confirmation in time; called on the main thread. */
+    @Volatile var onConfirmExpired: () -> Unit = {}
     private val backgroundSessions = java.util.Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
 
     /** True unless the session was started by a background run (which never opens the confirm screen). */
     internal fun isInteractive(sessionId: Int) = sessionId !in backgroundSessions
+
+    /** False once the install has its result, timed out or was cancelled: nobody waits for this session any more. */
+    internal fun isWaiting(sessionId: Int) = waiting.containsKey(sessionId)
 
     /** SHA-256 (lowercase hex) of the first signing certificate of the APK at [path], or null if unreadable. */
     fun apkSignerSha256(path: String): String? {
@@ -69,6 +74,7 @@ class ApkInstaller(private val context: Context) {
             val r = withTimeoutOrNull(CONFIRM_TIMEOUT_MS) { result.await() }
             if (r == null) {
                 runCatching { installer.abandonSession(id) }
+                if (interactive) withContext(Dispatchers.Main) { onConfirmExpired() }
                 return InstallOutcome.Failed("The install wasn't confirmed. Try again.", "not_confirmed")
             }
             return when (r.status) {
@@ -121,13 +127,20 @@ class InstallResultReceiver : BroadcastReceiver() {
                 return
             }
             val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
+            if (!coordinator.installer.isWaiting(sessionId)) return
             coordinator.installer.onPendingUserAction(sessionId)
-            try {
-                app.openSystemScreen(confirm)
-                coordinator.installer.onConfirmLaunched(sessionId)
-            } catch (e: Exception) {
-                Log.w("ApkInstaller", "Couldn't open the install confirmation", e)
-                coordinator.installer.onResult(sessionId, PackageInstaller.STATUS_FAILURE, "couldn't open the confirmation screen")
+            // In the background Android drops the confirmation without an error, and the install would sit at
+            // "Installing…" until it timed out. So it opens when App Depot is back on screen.
+            app.whenVisible {
+                if (coordinator.installer.isWaiting(sessionId)) {
+                    try {
+                        app.openSystemScreen(confirm)
+                        coordinator.installer.onConfirmLaunched(sessionId)
+                    } catch (e: Exception) {
+                        Log.w("ApkInstaller", "Couldn't open the install confirmation", e)
+                        coordinator.installer.onResult(sessionId, PackageInstaller.STATUS_FAILURE, "couldn't open the confirmation screen")
+                    }
+                }
             }
             return
         }

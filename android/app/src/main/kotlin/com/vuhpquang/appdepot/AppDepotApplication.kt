@@ -41,8 +41,17 @@ class AppDepotApplication : Application() {
     /** True while MainActivity is visible; background work avoids restarting the app then. */
     val foreground: Boolean get() = screen?.get() != null
 
+    /** What waits for App Depot to be on screen, in order. Main thread only. */
+    private val onVisible = ArrayDeque<() -> Unit>()
+
     fun show(activity: Activity) {
         screen = WeakReference(activity)
+        while (onVisible.isNotEmpty()) onVisible.removeFirst()()
+    }
+
+    /** Runs [action] now while App Depot is visible, else the next time it is. Main thread only. */
+    fun whenVisible(action: () -> Unit) {
+        if (foreground) action() else onVisible += action
     }
 
     fun hide(activity: Activity) {
@@ -57,6 +66,14 @@ class AppDepotApplication : Application() {
     fun openSystemScreen(intent: Intent) {
         val activity = screen?.get()
         if (activity != null) activity.startActivity(intent) else startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /**
+     * Takes an install confirmation off App Depot that nobody answered in time: it could still be answered, but that
+     * did nothing, and the next app's confirmation opened on top of it. Main thread only.
+     */
+    fun closeExpiredConfirmation() = whenVisible {
+        screen?.get()?.let { it.startActivity(Intent(it, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
     }
 
     private val versionNameOrNull: String? by lazy {
@@ -87,6 +104,7 @@ class AppDepotApplication : Application() {
     /** Process-wide: installs outlive any screen. */
     val coordinator: InstallCoordinator by lazy {
         InstallCoordinator(this, history, installedApps, openScreen = ::openSystemScreen, onResult = { name, props -> pulse.track(name, props) })
+            .also { it.installer.onConfirmExpired = ::closeExpiredConfirmation }
     }
 
     /** Debug builds only: files/pretend.txt lines `slug=version` override an installed version. */
