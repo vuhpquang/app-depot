@@ -6,6 +6,7 @@
 #   INSTALL=1 macos/scripts/release.sh X.Y.Z notes.md  # also install /Applications/App Depot.app and open it
 #   PUBLISH=0 INSTALL=1 macos/scripts/release.sh ...   # office: commit + tag locally, install, no push
 #   DRY_RUN=1 macos/scripts/release.sh X.Y.Z notes.md  # build + verify only, nothing committed
+#   DRY_RUN=1 INSTALL=1 macos/scripts/release.sh ...   # preview: the same, then install it to try; nothing released
 #
 # Branch: `main`, or any branch whose HEAD is exactly origin/main (e.g. a worktree branch while main is
 # checked out elsewhere); the release commit is pushed to main.
@@ -35,6 +36,17 @@ ZIP="$MAC_DIR/build/AppDepot-${VERSION}-macos.zip"
 EXPECTED_DR="$(head -n 1 "$MAC_DIR/scripts/release-requirement.txt")"
 IFS=. read -r MAJ MIN PAT <<< "$VERSION"
 BUILD_NUMBER=$((MAJ * 10000 + MIN * 100 + PAT))
+
+install_app() {
+    step "Installing /Applications/App Depot.app"
+    # Only App Depot itself is touched: quit a running copy of it (by bundle id), replace, open.
+    osascript -e 'quit app id "com.vuhpquang.appdepot"' >/dev/null 2>&1 || true
+    sleep 1
+    rm -rf "/Applications/App Depot.app"
+    ditto "$APP" "/Applications/App Depot.app"
+    xattr -dr com.apple.quarantine "/Applications/App Depot.app" 2>/dev/null || true
+    open "/Applications/App Depot.app"
+}
 
 step "Preflight"
 cd "$REPO_ROOT"
@@ -96,6 +108,7 @@ archs="$(lipo -archs "$APP/Contents/MacOS/AppDepot")"
 echo "    signer OK ($IDENTITY), universal, $(basename "$ZIP") sha256 $(shasum -a 256 "$ZIP" | awk '{print $1}')"
 
 if [[ "$DRY_RUN" == "1" ]]; then
+    [[ "${INSTALL:-0}" != "1" ]] || install_app
     step "Dry run: stopping before commit; bump reverted. Artifacts are in macos/build/."
     exit 0
 fi
@@ -120,16 +133,7 @@ if [[ "$PUBLISH" != "0" ]]; then
     echo "    https://github.com/$REPO/releases/tag/$TAG"
 fi
 
-if [[ "${INSTALL:-0}" == "1" ]]; then
-    step "Installing /Applications/App Depot.app"
-    # Only App Depot itself is touched: quit a running copy of it (by bundle id), replace, open.
-    osascript -e 'quit app id "com.vuhpquang.appdepot"' >/dev/null 2>&1 || true
-    sleep 1
-    rm -rf "/Applications/App Depot.app"
-    ditto "$APP" "/Applications/App Depot.app"
-    xattr -dr com.apple.quarantine "/Applications/App Depot.app" 2>/dev/null || true
-    open "/Applications/App Depot.app"
-fi
+[[ "${INSTALL:-0}" != "1" ]] || install_app
 
 if [[ "$PUBLISH" != "0" ]]; then
     step "Removing the local build"
