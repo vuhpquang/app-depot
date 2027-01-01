@@ -75,7 +75,7 @@ if [[ "$VERSION" == "$CURRENT" ]] && git tag -l 'macos-v*' | grep -q .; then
 fi
 
 COMMITTED=0
-undo() { [[ "$COMMITTED" == "1" ]] || git checkout -q -- macos/VERSION "$PLIST" 2>/dev/null || true; }
+undo() { [[ "$COMMITTED" == "1" ]] || git -C "$REPO_ROOT" checkout -q -- macos/VERSION "$PLIST" || true; }
 trap undo EXIT
 
 step "Bumping to $VERSION (build $BUILD_NUMBER)"
