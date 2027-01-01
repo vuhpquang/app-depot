@@ -10,6 +10,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
@@ -91,7 +94,7 @@ fun AppCard(
             verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm),
         ) {
             CardTop(
-                nameAndButton = fit.nameAndButton,
+                nameAndButton = if (item.isLocal) fit.here else fit.elsewhere,
                 icon = { AppIcon(app.name, app.iconUrl) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceXs / 2)) {
@@ -127,8 +130,10 @@ fun AppCard(
 /** What the cards of one list need so that no name and no button label is cut, in the user's font. */
 @Immutable
 data class CardFit(
-    /** A name and the button beside it, in px ([ButtonPlace.Beside]). */
-    val nameAndButton: Int,
+    /** A name and the button beside it ([ButtonPlace.Beside]), in px: this phone's apps. */
+    val here: Int,
+    /** The same for the apps of other platforms, in their own section, with the smaller web icon. */
+    val elsewhere: Int,
     /** The narrowest gallery tile: with a large font there are fewer, wider ones. */
     val tile: Dp,
 )
@@ -158,12 +163,12 @@ fun rememberCardFit(products: List<ProductRow>, withUpdate: Boolean): CardFit {
             val sides = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight).calculateLeftPadding(LayoutDirection.Ltr).roundToPx() * 2
             val button = labels.maxOf(label) + sides
             val webButton = label(web) + sides + (DepotTokens.IconSmall + DepotTokens.SpaceSm).roundToPx()
-            val row = maxOf(
-                if (here.isEmpty()) 0 else widestWord(here, name) + button,
-                if (elsewhere.isEmpty()) 0 else widestWord(elsewhere, name) + DepotTokens.TouchMin.roundToPx(),
-            )
             val tile = maxOf(widestWord(here + elsewhere, name), button, if (elsewhere.isEmpty()) 0 else webButton)
-            CardFit(row, maxOf(DepotTokens.GridCellMin, tile.toDp() + DepotTokens.SpaceMd * 2))
+            CardFit(
+                here = widestWord(here, name) + button,
+                elsewhere = widestWord(elsewhere, name) + DepotTokens.TouchMin.roundToPx(),
+                tile = maxOf(DepotTokens.GridCellMin, tile.toDp() + DepotTokens.SpaceMd * 2),
+            )
         }
     }
 }
@@ -193,14 +198,15 @@ private fun CardTop(
     val textRoom = width - iconBox.width - menuBox.width - gap * 2
     val place = buttonPlace(
         room = textRoom - buttonGap, need = nameAndButton, line = width,
-        status = statuses.firstOrNull()?.maxIntrinsicWidth(Constraints.Infinity) ?: 0, button = buttonBox?.width ?: 0, gap = gap,
+        status = statuses.firstOrNull()?.minIntrinsicWidth(Constraints.Infinity) ?: 0, button = buttonBox?.width ?: 0, gap = gap,
     )
     val beside = buttonBox?.takeIf { place == ButtonPlace.Beside }
     val below = buttonBox?.takeIf { place != ButtonPlace.Beside }
 
     val textWidth = (textRoom - (beside?.let { it.width + buttonGap } ?: 0)).coerceAtLeast(0)
     val textBox = texts.first().measure(Constraints.fixedWidth(textWidth))
-    val statusBox = statuses.firstOrNull()?.measure(loose)
+    val statusRoom = if (place == ButtonPlace.StatusLine && below != null) width - gap - below.width else width
+    val statusBox = statuses.firstOrNull()?.measure(Constraints(maxWidth = statusRoom))
 
     val top = maxOf(iconBox.height, textBox.height, menuBox.height, beside?.height ?: 0)
     val lower = if (statusBox == null && below == null) 0 else lineGap + when (place) {
@@ -360,7 +366,7 @@ private fun buttonOutline(onTint: Boolean): BorderStroke {
     return if (onTint) BorderStroke(normal.width, MaterialTheme.colorScheme.outline) else normal
 }
 
-/** "Installed X · Latest Y" plus the state chip. */
+/** "Installed X · Latest Y" plus the state chip, on two lines when one is too short. */
 @Composable
 fun StatusLine(model: CardModel, modifier: Modifier = Modifier, onTint: Boolean = false) {
     val versions = when {
@@ -371,8 +377,14 @@ fun StatusLine(model: CardModel, modifier: Modifier = Modifier, onTint: Boolean 
         else -> null
     }
     if (versions == null && model.chip == null) return
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm)) {
-        model.chip?.let { StatusChip(it, onTint = onTint) }
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(DepotTokens.SpaceSm),
+        verticalArrangement = Arrangement.spacedBy(DepotTokens.SpaceXs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Its whole label counts as its narrowest width, so a button beside it can't break the pill in two.
+        model.chip?.let { StatusChip(it, Modifier.width(IntrinsicSize.Max), onTint = onTint) }
         if (versions != null) {
             Text(versions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

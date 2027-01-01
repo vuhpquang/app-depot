@@ -4,7 +4,7 @@ package com.vuhpquang.appdepot.ui
 enum class ButtonPlace {
     /** Beside the name. */
     Beside,
-    /** Below the name, at the end of the line with the state and the version. */
+    /** Below the name, at the end of the line with the state and the version (which may take two lines beside it). */
     StatusLine,
     /** On a line of its own under that one. */
     Under,
@@ -13,7 +13,8 @@ enum class ButtonPlace {
 /**
  * Names are never cut, so the button gives way. It is beside the name while [need] (the widest word of any name in the
  * list and the widest button, together) fits in [room]: the same answer for every card, so the buttons stay in one column.
- * Else it goes below, where [status] and [button] share the card's whole [line] if they fit with [gap] between them.
+ * Else it goes below, where [status] (at its narrowest) and [button] share the card's whole [line] if they fit with [gap]
+ * between them.
  */
 fun buttonPlace(room: Int, need: Int, line: Int, status: Int, button: Int, gap: Int): ButtonPlace = when {
     need <= room -> ButtonPlace.Beside

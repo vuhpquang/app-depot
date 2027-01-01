@@ -49,8 +49,8 @@
     <string name="empty_load_failed">Couldn\'t load the app list. Check the connection, then pull down to try again.</string>
 
     <!-- Card -->
-    <string name="installed_latest">Installed %1$s · Latest %2$s</string>
-    <string name="installed_only">Installed %1$s</string>
+    <string name="installed_latest">Installed\u00A0%1$s\u00A0· Latest\u00A0%2$s</string>
+    <string name="installed_only">Installed\u00A0%1$s</string>
     <string name="latest_only">Latest %1$s</string>
     <string name="action_install">Install</string>
     <string name="action_update">Update</string>

@@ -32,8 +32,9 @@ class CardFitTest {
     }
 
     @Test fun aFullStatusLineLeavesItALineOfItsOwn() {
-        // "Up to date", "Installed 1.0.0" and Open at 1.5.
-        assertEquals(ButtonPlace.Under, place(font = 1.5f, status = 233, button = 84))
+        // At 2.0: "Update available" and Update don't fit on one line; "Up to date" over "Installed 1.0.0" and Open do.
+        assertEquals(ButtonPlace.Under, place(font = 2f, status = 208, button = 117))
+        assertEquals(ButtonPlace.StatusLine, place(font = 2f, status = 160, button = 105))
         assertEquals(ButtonPlace.StatusLine, buttonPlace(room = 164, need = 200, line = 296, status = 196, button = 84, gap = 16))
         assertEquals(ButtonPlace.Under, buttonPlace(room = 164, need = 200, line = 296, status = 197, button = 84, gap = 16))
     }

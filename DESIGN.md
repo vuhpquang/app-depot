@@ -91,8 +91,9 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
 - `AppCard` (one link of a connected group, `groupPosition`), `AppGridCard` (extra-large tile),
   `ActionButton` (Expressive button shapes, cross-fades between Install/Update/Open), pill `StatusChip`.
 - A name on Home is never cut. `AppCard` has its button beside the name while the widest word of any name in the list fits
-  there (a name may wrap between words); with a large font all buttons of the list move below the text, to the end of
-  the status line, or under it when that line is full (`buttonPlace`, `CardFitTest`; measured by `rememberCardFit`).
+  there (a name may wrap between words); with a large font all buttons of the section move below the text, to the end of
+  the status line (chip and version then wrap to two lines beside it), or under it when even the chip leaves no room
+  (`buttonPlace`, `CardFitTest`; measured by `rememberCardFit`).
   Gallery tiles get wider, so fewer columns. The tagline is what gives way: two lines, then "…".
 - `DepotProgress` — `LinearWavyProgressIndicator`, determinate while downloading. Cancel (X icon button) sits at the
   end of its row until Android has the file; "Waiting for a connection…" keeps the bar where it was.
