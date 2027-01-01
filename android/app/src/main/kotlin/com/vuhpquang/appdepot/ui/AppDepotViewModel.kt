@@ -262,10 +262,10 @@ class AppDepotViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Launch / resume: only while "Check for updates automatically" is on (or there is no list at all yet),
-     * and at most every [RESUME_REFRESH_MS].
+     * and at most every [RESUME_REFRESH_MS], unless the last one failed: its error must not outlive the connection problem.
      */
     private fun autoRefresh() {
-        val stale = System.currentTimeMillis() - settings.lastChecked > RESUME_REFRESH_MS
+        val stale = refreshFailed.value || System.currentTimeMillis() - settings.lastChecked > RESUME_REFRESH_MS
         if (catalog.isNullOrEmpty() || (settings.autoCheck && stale)) refresh()
     }
 
