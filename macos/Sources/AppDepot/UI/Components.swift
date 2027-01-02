@@ -1,4 +1,4 @@
-// UI/Components.swift — small shared pieces: state chip, action button, progress line, size text.
+// UI/Components.swift — small shared pieces: words for states, buttons, badges, the progress bar.
 import DepotCore
 import SwiftUI
 
@@ -12,6 +12,8 @@ enum Format {
         return d?.formatted(date: .abbreviated, time: .omitted)
     }
 }
+
+// MARK: Words
 
 extension CardChip {
     var title: String {
@@ -27,116 +29,201 @@ extension CardChip {
         }
     }
 
-    var tint: Color {
+    /// The banner leaves out what its button already says.
+    var showsInBanner: Bool { self != .upToDate && self != .updateAvailable }
+}
+
+extension CardActivity {
+    /// The phase, in the banner; the percentage stands at the other end of the bar.
+    var title: String {
         switch self {
-        case .updateAvailable: return Theme.accent
-        case .localBuild: return .orange
-        default: return .secondary
+        case .queued: return "Waiting"
+        case .downloading: return "Downloading"
+        case .verifying: return "Checking"
+        case .installing: return "Installing"
+        }
+    }
+
+    /// The same in a row, where only one word fits.
+    var short: String { if case let .downloading(p) = self { "\(p)%" } else { title } }
+
+    /// The download is the part that takes time; the bar stays full while the file is checked and installed.
+    var fraction: Double {
+        switch self {
+        case .queued: return 0
+        case let .downloading(p): return Double(p) / 100
+        case .verifying, .installing: return 1
         }
     }
 }
 
-struct ChipView: View {
-    let chip: CardChip
+extension RowAction {
+    func title(failed: Bool) -> String {
+        switch self {
+        case .install: return failed ? "Try again" : "Install"
+        case .update: return failed ? "Try again" : "Update"
+        case .open: return "Open"
+        case .send: return "Send"
+        }
+    }
+}
+
+// MARK: Buttons
+
+/// Every button of the main window: a capsule, or one end of a connected pair.
+struct PillButtonStyle: ButtonStyle {
+    enum Kind { case filled, tonal, quiet }
+    enum Metric {
+        case small, stage, large
+
+        var height: CGFloat {
+            switch self {
+            case .small: Theme.Size.smallButton
+            case .stage: Theme.Size.stageButton
+            case .large: Theme.Size.button
+            }
+        }
+        var padding: CGFloat {
+            switch self {
+            case .small: Theme.Spacing.m
+            case .stage: Theme.Spacing.l
+            case .large: Theme.Spacing.l + Theme.Spacing.xs
+            }
+        }
+    }
+
+    private let kind: Kind, metric: Metric, edge: HorizontalEdge?
+
+    init(_ kind: Kind, _ metric: Metric, edge: HorizontalEdge? = nil) {
+        self.kind = kind; self.metric = metric; self.edge = edge
+    }
+
+    func makeBody(configuration: Configuration) -> some View { Pill(configuration: configuration, kind: kind, metric: metric, edge: edge) }
+
+    private struct Pill: View {
+        let configuration: Configuration
+        let kind: Kind
+        let metric: Metric
+        let edge: HorizontalEdge?
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.colorSchemeContrast) private var contrast
+        @State private var hovering = false
+
+        var body: some View {
+            let shape = UnevenRoundedRectangle.connected(metric.height / 2, edge: edge)
+            configuration.label
+                .lineLimit(1)
+                .modifier(PillFont(small: metric == .small))
+                .foregroundStyle(ink)
+                // The chevron half of a pair is narrower than a button with a title.
+                .padding(.horizontal, edge == .trailing ? Theme.Spacing.m : metric.padding)
+                .frame(height: metric.height)
+                .background(fill, in: shape)
+                .overlay { shape.fill(ink).opacity(configuration.isPressed ? 0.16 : hovering && enabled ? 0.08 : 0) }
+                .overlay { if contrast == .increased { shape.strokeBorder(ink, lineWidth: 1) } }
+                .contentShape(shape)
+                .contentShape(.focusEffect, shape)
+                .opacity(enabled ? 1 : 0.5)
+                .onHover { hovering = $0 }
+        }
+
+        private var fill: Color {
+            switch kind {
+            case .filled: Theme.Palette.primary
+            case .tonal: Theme.Palette.tonal
+            case .quiet: Theme.Palette.background
+            }
+        }
+        private var ink: Color {
+            switch kind {
+            case .filled: Theme.Palette.onPrimary
+            case .tonal: Theme.Palette.onTonal
+            case .quiet: Theme.Palette.text
+            }
+        }
+    }
+}
+
+private struct PillFont: ViewModifier {
+    let small: Bool
+
+    func body(content: Content) -> some View {
+        if small { content.font(.callout.weight(.semibold)) } else { content.textRole(.button) }
+    }
+}
+
+/// The main action with everything else for the app behind its second half.
+struct SplitButton<Items: View>: View {
+    let title: String
+    let kind: PillButtonStyle.Kind
+    var help: String = ""
+    let action: () -> Void
+    @ViewBuilder let menu: Items
 
     var body: some View {
-        Text(chip.title)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(chip == .updateAvailable ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, Theme.Spacing.s - 2)
-            .padding(.vertical, Theme.Spacing.xxs)
-            .background(chip.tint.opacity(chip == .updateAvailable ? 0.14 : 0.12),
-                        in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+        HStack(spacing: Theme.Spacing.xxs) {
+            Button(title, action: action).buttonStyle(PillButtonStyle(kind, .large, edge: .leading)).help(help)
+            Menu { menu } label: { Label("More actions", systemImage: "chevron.down").labelStyle(.iconOnly) }
+                .menuStyle(.button)
+                .buttonStyle(PillButtonStyle(kind, .large, edge: .trailing))
+                .menuIndicator(.hidden)
+                .help("More actions")
+        }
+        .fixedSize()
+    }
+}
+
+/// One sentence on demand: a tooltip, and the same words on a click for the keyboard and VoiceOver.
+struct InfoButton: View {
+    let text: String
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing = true } label: { Label("Why?", systemImage: "info.circle").labelStyle(.iconOnly).contentShape(Circle()) }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.Palette.secondary)
+            .help(text)
+            .accessibilityHint(text)
+            .popover(isPresented: $showing, arrowEdge: .bottom) {
+                Text(text)
+                    .frame(width: Theme.Size.noteWidth, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(Theme.Spacing.l)
+            }
+    }
+}
+
+// MARK: Badges
+
+/// An app's state in the banner, in words.
+struct StateChip: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.Palette.text)
+            .padding(.horizontal, Theme.Spacing.s + Theme.Spacing.xxs)
+            .frame(height: Theme.Size.badge)
+            .background(Theme.Palette.background, in: Capsule())
             .fixedSize()
     }
 }
 
-extension CardActivity {
-    var title: String {
-        switch self {
-        case .queued: return "Waiting…"
-        case let .downloading(p): return "Downloading \(p)%"
-        case .verifying: return "Checking…"
-        case .installing: return "Installing…"
-        }
-    }
-
-    var fraction: Double? {
-        if case let .downloading(p) = self { return Double(p) / 100 }
-        return nil
-    }
-}
-
-/// The primary action of a row or card (or its progress while busy).
-struct PrimaryActionView: View {
-    let row: AppRow
-    let model: CardModel
-    @Environment(DepotModel.self) private var depot
-    var compact = false
-
-    var body: some View {
-        if let activity = model.activity {
-            HStack(spacing: Theme.Spacing.s) {
-                if let f = activity.fraction {
-                    ProgressView(value: f).frame(width: compact ? 56 : 72)
-                } else {
-                    ProgressView().controlSize(.small)
-                }
-                if !compact { Text(activityTitle(activity)).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(activityTitle(activity))
-        } else if let action = model.action {
-            Button {
-                switch action {
-                case .install, .update: depot.install(row.app)
-                case .open: depot.open(row.app)
-                }
-            } label: {
-                Text(title(action))
-            }
-            .buttonStyle(.bordered)
-            .tint(action == .open ? nil : Theme.accent)
-            .controlSize(compact ? .small : .regular)
-            .help(help(action))
-        }
-    }
-
-    /// App Depot waiting for the other updates says so instead of "Waiting…".
-    private func activityTitle(_ a: CardActivity) -> String {
-        if row.app.slug == selfSlug, let waiting = selfWaitingLine(progress: depot.coordinator.progress) { return waiting }
-        return a.title
-    }
-
-    private func title(_ a: CardAction) -> String {
-        switch a {
-        case .install: return "Install"
-        case .update: return "Update"
-        case .open: return "Open"
-        }
-    }
-
-    private func help(_ a: CardAction) -> String {
-        switch a {
-        case .install, .update: return downloadBytes(row).map { "Download \(Format.bytes($0))" } ?? ""
-        case .open: return "Open \(row.app.name)"
-        }
-    }
-}
-
-/// Capsule labels for the platforms a product ships on, this Mac's first ("macOS", "Android").
+/// Capsule labels for the platforms a product ships on, this Mac's first and tinted ("macOS", "Android").
 struct PlatformBadges: View {
     let product: Product
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.xs) {
+        HStack(spacing: Theme.Spacing.xs + Theme.Spacing.xxs) {
             ForEach(product.platforms(local: macPlatform), id: \.self) { platform in
+                let ink = platform == macPlatform ? Theme.Palette.primaryText : Theme.Palette.secondary
                 Text(platformLabel(platform))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, Theme.Spacing.s - 2)
-                    .padding(.vertical, 1)
-                    .overlay(Capsule().strokeBorder(Theme.Fill.separator))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                    .padding(.horizontal, Theme.Spacing.s)
+                    .frame(height: Theme.Size.badge)
+                    .overlay { Capsule().strokeBorder(ink, lineWidth: 1) }
                     .fixedSize()
             }
         }
@@ -145,23 +232,33 @@ struct PlatformBadges: View {
     }
 }
 
-/// The action of a product with no Mac build: "Send to phone" when there is an Android download.
-struct RemoteActionView: View {
-    let product: Product
-    var compact = false
-    @Environment(DepotModel.self) private var depot
-    @Environment(\.openURL) private var openURL
+// MARK: Progress
+
+/// The thick bar of an install: what is happening, how far, and the bar under both.
+struct InstallProgressView: View {
+    let title: String
+    let activity: CardActivity
 
     var body: some View {
-        if case .sendToPhone = remoteActions(product, local: macPlatform).first {
-            Button("Send to phone") { depot.sendToPhone = product }
-                .buttonStyle(.bordered)
-                .tint(Theme.accent)
-                .controlSize(compact ? .small : .regular)
-                .help("Show a QR code to install \(product.display.name) on your phone")
-        } else if !compact, case let .openOnWeb(url)? = remoteActions(product, local: macPlatform).first, let u = URL(string: url) {
-            Button("Open on the web") { openURL(u) }
-                .buttonStyle(.bordered)
+        VStack(spacing: Theme.Spacing.s) {
+            HStack {
+                Text(title)
+                Spacer()
+                if case let .downloading(p) = activity { Text("\(p)%").monospacedDigit() }
+            }
+            .textRole(.button)
+            GeometryReader { box in
+                Capsule().fill(Theme.Palette.track)
+                Capsule().fill(Theme.Palette.primary)
+                    .frame(width: max(activity.fraction * box.size.width, activity.fraction > 0 ? box.size.height : 0))
+                    .motion(activity.fraction)
+            }
+            .frame(height: Theme.Size.progressHeight)
         }
+        .frame(maxWidth: Theme.Size.progressWidth)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(activity.fraction > 0 && activity.fraction < 1 ? "\(Int(activity.fraction * 100)) percent" : "")
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }

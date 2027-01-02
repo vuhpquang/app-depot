@@ -30,8 +30,10 @@ final class DepotModel {
     var platformFilter: PlatformFilter { didSet { defaults.set(platformFilter.rawValue, forKey: Keys.platformFilter) } }
     /// The product whose "Send to phone" sheet is showing.
     var sendToPhone: Product?
-    /// The selected product's key (`projectSlug`, else slug).
-    var selection: String?
+    /// The selected product's key (`projectSlug`, else slug); `shown` is what the window shows for it.
+    var selection: String? { didSet { defaults.set(selection, forKey: Keys.selection) } }
+    /// Bumped by Find (⌘F); the window moves the keyboard to the search field.
+    private(set) var findRequests = 0
     private(set) var skipped: [String: String] { didSet { defaults.set(formatSlugMap(skipped), forKey: Keys.skipped) } }
     /// A short message about the last action (uninstall result, open failure); cleared by the view.
     var notice: String?
@@ -59,6 +61,7 @@ final class DepotModel {
         static let layout = "appdepot.ui.layout"
         static let skipped = "appdepot.skipped"
         static let platformFilter = "appdepot.ui.platformFilter"
+        static let selection = "appdepot.ui.selection"
     }
 
     init(coordinator: InstallCoordinator, location: InstallLocation, history: HistoryStore?, control: AppController,
@@ -75,6 +78,7 @@ final class DepotModel {
         sort = DepotCore.SortOrder(key: defaults.string(forKey: Keys.sort))
         layout = HomeLayout(key: defaults.string(forKey: Keys.layout))
         platformFilter = PlatformFilter(key: defaults.string(forKey: Keys.platformFilter))
+        selection = defaults.string(forKey: Keys.selection)
         skipped = parseSlugMap(defaults.string(forKey: Keys.skipped))
         coordinator.skipped = { [weak self] in self?.skipped ?? [:] }
         coordinator.updatableOthers = { [weak self] in self?.updateAllApps.filter { $0.slug != selfSlug } ?? [] }
@@ -172,7 +176,22 @@ final class DepotModel {
     /// What Home lists: this Mac's products, then (filter All) the rest under "Other platforms".
     var sections: HomeSections { homeSections(products, filter: platformFilter, sort: sort, query: search) }
 
+    /// The list as the window draws it: the card with the updates, this Mac's other apps, other platforms.
+    var home: HomeStage {
+        stageSplit(sections, searching: !search.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
     func product(_ key: String) -> ProductRow? { products.first { $0.product.key == key } }
+
+    /// The app in the detail: the selected one, else the first of the list (nothing was picked yet, or it left
+    /// the catalog).
+    func shown(_ home: HomeStage) -> ProductRow? { selection.flatMap(product) ?? home.all.first ?? products.first }
+
+    func end(_ item: ProductRow, onCard: Bool = false) -> RowEnd {
+        var canSend = false
+        if case .sendToPhone = remoteActions(item.product, local: macPlatform).first { canSend = !item.isLocal }
+        return rowEnd(card(item), canSend: canSend, onCard: onCard)
+    }
 
     var updateAllApps: [CatalogApp] {
         let slugs = updateAllSlugs(rows)
@@ -180,7 +199,6 @@ final class DepotModel {
     }
 
     var updateCount: Int { updateAllApps.count }
-    var updateAllSize: Int64 { updateAllBytes(rows.filter { updateAllSlugs(rows).contains($0.app.slug) }) }
 
     func card(_ row: AppRow) -> CardModel {
         cardModel(row.state, progress: coordinator.progress[row.app.slug], canLaunch: row.launchable, latest: row.app.latest)
@@ -200,8 +218,11 @@ final class DepotModel {
 
     // MARK: Actions
 
+    /// A snapshot run shows made-up states of real apps: nothing it does may reach them.
+    private var inert: Bool { AppEnvironment.isSnapshot }
+
     func install(_ app: CatalogApp) {
-        guard app.platform == macPlatform else { return }
+        guard !inert, app.platform == macPlatform else { return }
         Task {
             await coordinator.install(app)
             rescanInstalled()
@@ -210,15 +231,31 @@ final class DepotModel {
 
     func updateAll() {
         let todo = updateAllApps
-        guard !todo.isEmpty else { return }
+        guard !inert, !todo.isEmpty else { return }
         Task {
             await coordinator.updateAll(todo)
             rescanInstalled()
         }
     }
 
+    func find() { findRequests += 1 }
+
+    /// Return on a row, and the button at its end.
+    func perform(_ action: RowAction, on item: ProductRow) {
+        switch action {
+        case .install, .update: if let row = item.row { install(row.app) }
+        case .open: if let row = item.row { open(row.app) }
+        case .send: sendToPhone = item.product
+        }
+    }
+
+    /// A double click opens the app, also while it waits for an update; without one to open it does what the button does.
+    func doubleClick(_ item: ProductRow) {
+        if let row = item.row, row.launchable { open(row.app) } else if let action = end(item).action { perform(action, on: item) }
+    }
+
     func open(_ app: CatalogApp) {
-        guard app.platform == macPlatform, let url = installedURLs[app.slug] else { return }
+        guard !inert, app.platform == macPlatform, let url = installedURLs[app.slug] else { return }
         let config = NSWorkspace.OpenConfiguration()
         NSWorkspace.shared.openApplication(at: url, configuration: config) { _, error in
             if let error { Task { @MainActor in self.notice = "Couldn't open \(app.name): \(error.localizedDescription)" } }
@@ -236,7 +273,7 @@ final class DepotModel {
 
     /// Moves the installed copy to the Trash. Quits only the copy at that path first; refuses if it won't quit.
     func uninstall(_ app: CatalogApp) async {
-        guard app.platform == macPlatform, app.slug != selfSlug, let url = installedURLs[app.slug], location.allows(url) else { return }
+        guard !inert, app.platform == macPlatform, app.slug != selfSlug, let url = installedURLs[app.slug], location.allows(url) else { return }
         if control.isRunning(bundleURL: url) {
             control.terminate(bundleURL: url)
             let deadline = ContinuousClock.now + .seconds(10)

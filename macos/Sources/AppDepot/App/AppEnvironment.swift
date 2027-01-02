@@ -36,7 +36,11 @@ final class AppEnvironment {
         #endif
         self.api = api
 
-        history = Self.isSnapshot ? nil : (try? HistoryStore(path: HistoryStore.defaultPath))
+        // A snapshot run has its own empty history, never the real file.
+        let historyPath = Self.isSnapshot
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("appdepot-snapshot-\(UUID().uuidString)/history.sqlite3")
+            : HistoryStore.defaultPath
+        history = try? HistoryStore(path: historyPath)
         let tokens: TokenStore
         #if DEBUG
         tokens = DefaultsTokenStore(defaults: defaults)
@@ -47,7 +51,7 @@ final class AppEnvironment {
         pairing = Pairing(defaults: defaults, tokens: tokens) { code, device in
             await pairingAPI.pair(code: code, deviceId: device, name: Host.current().localizedName ?? "Mac")
         }
-        if let history {
+        if let history, !Self.isSnapshot {
             uploader = EventUploader(store: history, pairing: pairing) { token, body in await pairingAPI.postEvents(token: token, body: body) }
         } else {
             uploader = nil
@@ -92,6 +96,12 @@ final class AppEnvironment {
             let n = model.updateCount
             history?.recordCheck(n == 1 ? "1 update" : "\(n) updates")
         }
+    }
+
+    /// The user asked: the list, and App Depot's own update.
+    func checkForUpdates() {
+        Task { await refreshAndRecord() }
+        Updater.shared.check(userInitiated: true)
     }
 
     func showWhatsNew() {

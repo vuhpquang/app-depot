@@ -16,56 +16,85 @@ enum Snapshot {
         AppDelegate.useRepoIconInDebug()
         let model = env.model
         let apps = (try? CatalogParser.parse(Data(fixtureCatalog.utf8))) ?? []
-        model.applySnapshot(apps: apps, installed: [
-            "padlet": "2.5.0", "launch-app": "1.5.0", "quickcast": "1.4.0", "wisp": "0.3.3",
-            "zentask-macos": "0.15.3", selfSlug: "0.1.0",
-        ], skipped: ["quickcast": "1.4.1"], refreshError: nil)
-        env.coordinator.showForSnapshot("launch-app", .downloading(percent: 42))
         await env.icons.preload(apps.compactMap(\.iconUrl))
+        if let history = env.history { recordHistory(in: history) }
 
+        // Every app at its latest version, except what a state says otherwise.
+        let latest = Dictionary(localApps(apps).compactMap { a in a.latest.map { (a.slug, $0.version) } }, uniquingKeysWith: { a, _ in a })
+        let older = ["zentask-macos": "1.1.0", "padlet": "2.8.0", "launch-app": "1.5.1"]
+        func show(_ changes: [String: String] = [:], missing: [String] = [], skipped: [String: String] = [:], error: String? = nil, apps shown: [CatalogApp]? = nil) {
+            var installed = latest
+            for (slug, version) in changes { installed[slug] = version }
+            for slug in missing { installed[slug] = nil }
+            model.applySnapshot(apps: shown ?? apps, installed: installed, skipped: skipped, refreshError: error)
+        }
+        func home(_ name: String, _ selection: String, filter: PlatformFilter = .device, layout: HomeLayout = .list, search: String = "",
+                  size: CGSize = CGSize(width: Theme.Size.windowWidth, height: Theme.Size.windowHeight), contrast: Bool = false) async {
+            model.platformFilter = filter
+            model.layout = layout
+            model.search = search
+            model.selection = selection
+            await render(dir, name, size, HomeSnapshotFrame(), toolbar: true, contrast: contrast)
+        }
+        let smallest = CGSize(width: Theme.Size.windowMinWidth, height: Theme.Size.windowMinHeight)
+
+        show(older)
+        await home("home-updates", "zentask")
+        await home("home-updates-min", "zentask", size: smallest)
+        await home("home-updates-wide", "zentask", filter: .all, layout: .grid, size: CGSize(width: 1500, height: 900))
+        await home("home-updates-contrast", "zentask", contrast: true)
+        await home("home-search", "zentask", search: "a")
+        await home("home-search-empty", "zentask", search: "wiki")
+        env.coordinator.showForSnapshot("zentask-macos", .downloading(percent: 42))
+        env.coordinator.showForSnapshot("padlet", .queued)
+        env.coordinator.showForSnapshot("launch-app", .failed("Quit LaunchApp to finish updating"))
+        await home("home-busy", "zentask")
+        await home("home-failed", "launch-app")
+        await home("home-failed-min", "launch-app", size: smallest)
+        await home("home-busy-min", "zentask", size: smallest)
+        show(older.merging([selfSlug: "1.0.0"], uniquingKeysWith: { a, _ in a }))
         env.coordinator.showForSnapshot(selfSlug, .queued)
-        model.platformFilter = .device
-        model.layout = .list
-        model.selection = "app-depot"
-        render(dir, "detail-self-waiting", CGSize(width: 1000, height: 640), HomeSnapshotFrame(), toolbar: true)
-        env.coordinator.showForSnapshot(selfSlug, .done(version: "0.1.1"))
-        env.coordinator.clear(selfSlug)
-        model.selection = "zentask"
-        render(dir, "home-list", CGSize(width: 1000, height: 640), HomeSnapshotFrame(), toolbar: true)
-        model.layout = .grid
-        model.selection = "padlet"
-        render(dir, "home-grid", CGSize(width: 1100, height: 640), HomeSnapshotFrame(), toolbar: true)
-        model.platformFilter = .all
-        model.layout = .list
-        model.selection = "zentask"
-        render(dir, "home-list-all", CGSize(width: 1000, height: 720), HomeSnapshotFrame(), toolbar: true)
-        model.layout = .grid
-        model.selection = "personal-wiki"
-        render(dir, "home-grid-all", CGSize(width: 1100, height: 1180), HomeSnapshotFrame(), toolbar: true)
-        model.layout = .list
-        model.selection = "personal-wiki"
-        render(dir, "detail-android-only", CGSize(width: 1000, height: 720), HomeSnapshotFrame(), toolbar: true)
+        await home("home-self-waiting", "app-depot")
+        for slug in ["zentask-macos", "padlet", "launch-app", selfSlug] {
+            // Only a finished install can be cleared.
+            env.coordinator.showForSnapshot(slug, .done(version: ""))
+            env.coordinator.clear(slug)
+        }
+
+        show()
+        await home("home-quiet", "wisp")
+        await home("home-phone", "personal-wiki", filter: .all)
+        await home("home-phone-min", "personal-wiki", filter: .all, size: smallest)
+        await home("home-grid", "hem", layout: .grid)
+        await home("home-self", "app-depot")
+        show(["padlet": "3.0.0", "quickcast": "1.4.1", "launch-app": "1.5.1"], missing: ["calslide"],
+             skipped: ["quickcast": latest["quickcast"] ?? ""])
+        await home("home-local-build", "padlet")
+        await home("home-skipped", "quickcast")
+        await home("home-not-installed", "calslide")
+        await home("home-grid-marks", "calslide", layout: .grid, search: "a")
+        show(missing: ["hem-macos"], error: "Couldn't refresh. Showing the list from 2 hours ago.", apps: apps.map { a in
+            guard a.slug == "hem-macos" else { return a }
+            var app = a
+            app.latest = nil
+            return app
+        })
+        await home("home-offline-no-release", "hem")
+        model.applySnapshot(apps: [], installed: [:], skipped: [:], refreshError: "Couldn't load the app list. Check your connection and try again.")
+        await home("home-empty", "hem")
+
+        show(older)
+        show(["padlet": "3.0.0", "quickcast": "1.4.1", "zentask-macos": "1.1.0", "launch-app": "1.5.1"], missing: ["calslide"],
+             skipped: ["quickcast": latest["quickcast"] ?? ""])
+        env.coordinator.showForSnapshot("launch-app", .failed("Quit LaunchApp to finish updating"))
+        env.coordinator.showForSnapshot("devkit", .verifying)
+        await render(dir, "rows", CGSize(width: Theme.Size.sidebar, height: 420), RowStates(model: model).environment(model).environment(env.icons))
+        await render(dir, "history", CGSize(width: 520, height: 480), HistorySheet().environment(model).environment(env.icons).tint(Theme.accent))
         if let wiki = model.product("personal-wiki")?.product {
-            render(dir, "send-to-phone", CGSize(width: Theme.Size.sheetWidth, height: 470),
+            await render(dir, "send-to-phone", CGSize(width: Theme.Size.sheetWidth, height: 470),
                    SendToPhoneSheet(product: wiki).environment(model).environment(env.icons).tint(Theme.accent))
         }
-        model.platformFilter = .device
-        model.selection = "wisp"
-        render(dir, "detail-wisp", CGSize(width: 1000, height: 640), HomeSnapshotFrame(), toolbar: true)
-        model.selection = "quickcast"
-        render(dir, "detail-skipped", CGSize(width: 1000, height: 640), HomeSnapshotFrame(), toolbar: true)
-
-        model.applySnapshot(apps: apps, installed: ["padlet": "2.5.0"], skipped: [:],
-                            refreshError: "Couldn't refresh. Showing the list from 2 hours ago.")
-        env.coordinator.showForSnapshot("launch-app", .failed("Quit LaunchApp to finish updating"))
-        model.selection = "launch-app"
-        render(dir, "home-offline", CGSize(width: 1000, height: 640), HomeSnapshotFrame(), toolbar: true)
-
-        model.applySnapshot(apps: apps, installed: [
-            "padlet": "2.4.0", "launch-app": "1.5.0", "quickcast": "1.4.1", "wisp": "0.3.2", "zentask-macos": "0.15.3",
-        ], skipped: [:], refreshError: nil)
-        env.coordinator.clear("launch-app")
-        render(dir, "menubar", CGSize(width: 340, height: 300), MenuBarSnapshotView().environment(model).padding(10))
+        await render(dir, "menubar", CGSize(width: 340, height: 300), MenuBarSnapshotView().environment(model).padding(10))
 
         let settings = UserDefaultsUpdateSettings(defaults: DepotDefaults.store)
         let updater = Updater(app: .appDepot, matcher: .zip(prefix: "AppDepot-"), settings: settings, transport: FixtureTransport())
@@ -74,10 +103,25 @@ enum Snapshot {
             GeneralPane(onPaired: {}).environment(env.pairing)
         }]
         for pane in ["general", "updates", "about"] {
-            render(dir, "settings-\(pane)", CGSize(width: 760, height: 560),
+            await render(dir, "settings-\(pane)", CGSize(width: 760, height: 560),
                    SettingsShell(app: .appDepot, updater: updater, panes: panes, selection: .constant(pane)), toolbar: true)
         }
     }
+
+    /// Made-up events, oldest first.
+    private static func recordHistory(in history: HistoryStore) {
+        func at(_ day: Int, _ hour: Int) -> Date { Date(timeIntervalSince1970: 1_798_761_600 + Double(day * 24 + hour) * 3600) }
+        for slug in ["zentask-macos", "wisp", "hem-macos", "launch-app", "quickcast"] {
+            history.record(DepotEvent(type: "install", appSlug: slug, toVersion: "1.0.0", at: at(-46, 12)))
+        }
+        history.record(DepotEvent(type: "check", message: "2 updates", at: at(-1, 4)))
+        history.record(DepotEvent(type: "update", appSlug: "zentask-macos", fromVersion: "1.0.0", toVersion: "1.1.0", at: at(0, 5)))
+        history.record(DepotEvent(type: "open", appSlug: "zentask-macos", toVersion: "1.1.0", at: at(0, 6)))
+        history.record(DepotEvent(type: "install_failed", appSlug: "launch-app", toVersion: "1.6.0", message: "Quit LaunchApp to finish updating", at: at(1, 2)))
+    }
+
+    /// `APPDEPOT_SNAPSHOT_ONLY=home-busy,menubar` renders only names that start with one of these.
+    private static let only = ProcessInfo.processInfo.environment["APPDEPOT_SNAPSHOT_ONLY"]?.split(separator: ",").map(String.init) ?? []
 
     private struct HomeSnapshotFrame: View {
         var body: some View {
@@ -88,9 +132,29 @@ enum Snapshot {
         }
     }
 
+    /// Every way a row can end, with the keyboard on the first two.
+    private struct RowStates: View {
+        let model: DepotModel
+
+        var body: some View {
+            VStack(spacing: Theme.Spacing.xxs) {
+                ForEach(["wisp", "personal-wiki"], id: \.self) { row($0, ring: true) }
+                ForEach(["calslide", "zentask", "quickcast", "padlet", "devkit", "launch-app", "personal-wiki"], id: \.self) { row($0, ring: false) }
+            }
+            .padding(Theme.Spacing.s)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Theme.Palette.panel)
+        }
+
+        @ViewBuilder private func row(_ key: String, ring: Bool) -> some View {
+            if let item = model.product(key) { AppListRow(item: item, selected: ring, ring: ring) {} }
+        }
+    }
+
     /// Puts a real window far off screen (so the owner never sees it), lets AppKit lay it out with its
     /// toolbar and list, then captures just that window with `screencapture -l` (window id).
-    static func render<V: View>(_ dir: URL, _ name: String, _ size: CGSize, _ view: V, toolbar: Bool = false) {
+    static func render<V: View>(_ dir: URL, _ name: String, _ size: CGSize, _ view: V, toolbar: Bool = false, contrast: Bool = false) async {
+        guard only.isEmpty || only.contains(where: name.hasPrefix) else { return }
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let style: NSWindow.StyleMask = toolbar ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
                                                     : [.borderless]
@@ -101,13 +165,18 @@ enum Snapshot {
             let controller = NSHostingController(rootView: view
                 .frame(width: size.width, height: size.height)
                 .background(Color(nsColor: .windowBackgroundColor))
-                .environment(\.colorScheme, suffix == "dark" ? .dark : .light))
-            controller.sceneBridgingOptions = toolbar ? [.toolbars, .title] : []
+                .environment(\.colorScheme, suffix == "dark" ? .dark : .light)
+                .environment(\._colorSchemeContrast, contrast ? .increased : .standard))
+            controller.sceneBridgingOptions = toolbar && !name.hasPrefix("home-") ? [.toolbars, .title] : []
             window.contentViewController = controller
             window.setContentSize(size)
             window.orderFrontRegardless()
             window.setFrameOrigin(SnapshotWindow.hiddenOrigin(for: window.frame.size))
-            RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+            try? await Task.sleep(for: .seconds(0.2))
+            // The view may have changed the title bar, and with it the window's height.
+            window.setFrame(CGRect(origin: SnapshotWindow.hiddenOrigin(for: toolbar ? size : window.frame.size),
+                                   size: toolbar ? size : window.frame.size), display: true)
+            try? await Task.sleep(for: .seconds(0.7))
             let file = dir.appendingPathComponent("\(name)-\(suffix).png")
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -123,6 +192,11 @@ enum Snapshot {
     /// Sits below every other window with a single pixel on screen (a window entirely off screen
     /// can't be captured), so the owner never sees the snapshot run.
     final class SnapshotWindow: NSWindow {
+        // Drawn as the window in use: coloured window buttons, full-strength controls.
+        override var canBecomeKey: Bool { true }
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
         static func hiddenOrigin(for size: NSSize) -> NSPoint {

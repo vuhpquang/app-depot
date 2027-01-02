@@ -20,7 +20,8 @@ struct AppDepotApp: App {
                 .environment(env.icons)
                 .tint(Theme.accent)
         }
-        .defaultSize(width: 980, height: 640)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: Theme.Size.windowWidth, height: Theme.Size.windowHeight)
         .commands { AppCommands(env: env) }
 
         MenuBarExtra {
@@ -74,15 +75,38 @@ struct AppCommands: Commands {
             Button("About App Depot") {
                 AboutWindow.show(app: .appDepot, updater: Updater.shared, onWhatsNew: { env.showWhatsNew() })
             }
-            Button("Check for Updates…") {
-                Task { await env.refreshAndRecord() }
-                Updater.shared.check(userInitiated: true)
-            }
+            Button("Check for Updates…") { env.checkForUpdates() }.keyboardShortcut("r")
             if let title = whatsNew.menuTitle {
                 Button(title) { env.showWhatsNew() }
             }
         }
         CommandGroup(replacing: .newItem) {}
+        CommandGroup(after: .textEditing) {
+            Button("Find") { env.openMain?(); env.model.find() }.keyboardShortcut("f")
+        }
+        CommandGroup(before: .sidebar) { ViewCommands(depot: env.model) }
+        CommandMenu("Apps") {
+            Button("Update All") { env.model.updateAll() }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(env.model.updateCount == 0)
+            Button("History") { env.openMain?(); env.model.showHistory = true }.keyboardShortcut("y")
+        }
+    }
+}
+
+/// The list's filter, layout and order, in the View menu as well as on the window.
+private struct ViewCommands: View {
+    @Bindable var depot: DepotModel
+
+    var body: some View {
+        Picker("Apps", selection: $depot.platformFilter) {
+            Text("This Mac").tag(PlatformFilter.device).keyboardShortcut("1")
+            Text("All Platforms").tag(PlatformFilter.all).keyboardShortcut("2")
+        }
+        .pickerStyle(.inline)
+        LayoutPicker(depot: depot)
+        Menu("Sort By") { SortPicker(depot: depot) }
+        Divider()
     }
 }
 

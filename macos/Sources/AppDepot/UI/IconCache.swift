@@ -42,6 +42,20 @@ final class IconCache {
         }
     }
 
+    @ObservationIgnored private var installed: [String: (changed: Date?, image: NSImage)] = [:]
+
+    /// An installed app's icon drawn from its large version at every size: macOS keeps a different drawing for the
+    /// small ones (older icons sit on a grey plate there). Read again when the bundle changes.
+    func installedIcon(_ path: String) -> NSImage {
+        let changed = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
+        if let known = installed[path], known.changed == changed { return known.image }
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        var box = NSRect(x: 0, y: 0, width: 256, height: 256)
+        let image = icon.cgImage(forProposedRect: &box, context: nil, hints: nil).map { NSImage(cgImage: $0, size: box.size) } ?? icon
+        installed[path] = (changed, image)
+        return image
+    }
+
     /// Waits until the given icons are loaded (snapshot runs), at most `timeout`.
     func preload(_ urls: [String], timeout: Duration = .seconds(8)) async {
         urls.forEach(load)
@@ -67,7 +81,7 @@ struct AppIconView: View {
         let source = source
         Group {
             if case let .installed(path) = source {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().interpolation(.high)
+                Image(nsImage: icons.installedIcon(path)).resizable().interpolation(.high)
                     .aspectRatio(contentMode: .fit)
             } else if case let .catalog(url) = source, let img = icons.image(for: url) {
                 Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -77,7 +91,7 @@ struct AppIconView: View {
                     .overlay {
                         Text(String(app.name.prefix(1)).uppercased())
                             .font(.system(size: size * 0.48, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.Palette.onPrimary)
                     }
                     .padding(size * 0.08)
             }
