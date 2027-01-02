@@ -154,7 +154,7 @@ scripts/depot-publish.sh app-depot-macos                    # from the hub, afte
 - Main window (1.1.0, look in `DESIGN.md`): `UI/HomeView.swift` (the panel: tools, search, filter, updates card, list),
   `UI/AppRow.swift` (row, grid tile, context menus), `UI/AppDetailView.swift` (banner, tiles, What's new, history),
   `UI/Components.swift` (buttons, badges, progress), `UI/WindowChrome.swift` (no title bar of its own; an empty unified
-  toolbar makes room for the window buttons on the panel and goes away in full screen). Colours only from `Theme.Palette`,
+  toolbar makes room for the window buttons on the panel and is hidden in full screen). Colours only from `Theme.Palette`,
   movement only through `.motion(_:)`.
 - What the window shows is decided in `DepotCore/HomeScreen.swift` (`HomeScreenTests`): `stageSplit` (updates card vs list),
   `stageButton`, `rowEnd` (version, word or button at the end of a row), `detailTiles`, `stateNote` (the (i)), `notesBody`,
