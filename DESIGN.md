@@ -5,9 +5,9 @@ appearance: light+dark
 tokens: macos/Sources/AppDepot/DesignSystem/Theme.swift; android/app/src/main/kotlin/com/vuhpquang/appdepot/ui/theme/Theme.kt
 design_doc: docs/superpowers/specs/2026-11-15-app-depot-design.md
 dials:
-  variance: 3              # Mac: stock sidebar/detail. Android: Material 3 Expressive "Update Stage" (~4)
-  motion: 2                # Mac: progress bars only. Android: Expressive motion scheme, morphing buttons, wavy progress (~4)
-  density: 5               # list rows with icon, chip and version line; a roomier grid layout
+  variance: 4              # Mac: floating list panel + "Băng rộng" banner. Android: Material 3 Expressive "Update Stage"
+  motion: 3                # Mac: rows leaving the updates card, selection, progress. Android: Expressive motion scheme, morphing buttons, wavy progress (~4)
+  density: 5               # Mac: slim one-line rows beside a roomy detail. Android: rows with icon, chip and version line
 fonts: system
 accent: "#2E7D5B / #6FCF9F"
 ---
@@ -16,13 +16,16 @@ accent: "#2E7D5B / #6FCF9F"
 
 ## 1. The look
 
-App Depot is the owner's own small app store, and it looks like a **plain, trustworthy utility**: a
-standard Mac window with a sidebar of apps (list or grid) and a detail pane, a native toolbar (Update
-all, layout, sort, history, refresh), and a menu bar extra that is an ordinary menu. Each app shows
-its **own icon**, name, a **state chip** (Update available, Up to date, Skipped, Updates itself, No
-release yet, Not for Mac) and a version line; the detail shows the release notes as "What's New".
-The only colour of its own is **depot green** (`#2E7D5B` light / `#6FCF9F` dark): the accent, the
-"Update available" chip and the grid selection ring.
+App Depot is the owner's own small app store, with **one look on the Mac and the tablet**: depot green on
+green-tinted neutrals, the app shown in a wide banner, everything else quiet.
+
+**The Mac window** ("Băng rộng", direction B round 2, 2027-01-02, canvas
+https://claude.ai/artifact/4BQD6sx5jwjGGuYxSMziDb) has no title bar of its own. A **floating panel** on the left
+carries the window buttons, Sort and ⋯, search, the filter, a **green card with every pending update**, and slim
+rows of icon + name + version. On the right, a **banner** holds the app's icon on a soft burst, its name, state
+and one split button; under it **three large tiles** say the versions and the size (the owner asked for these to
+be big); then What's new, with this Mac's history beside it. The menu bar extra stays an ordinary menu, and
+Settings, About and the updater stay app-shell's.
 
 **Android is Material 3 Expressive** (2026-11-24, Compose Material3 1.5.0, direction "Update Stage",
 spec `docs/superpowers/specs/2026-11-24-android-m3-expressive-design.md`): a large flexible app bar
@@ -34,13 +37,14 @@ wallpaper colours (Material You) only when Settings → Appearance → "Use wall
 
 Load-bearing ideas:
 
-1. **The apps are the colour.** App icons carry the visual interest; App Depot's chrome stays native
-   and neutral.
-2. **State is a word, not just a colour**: every card has a chip with text (`DepotCore/CardModel.swift`,
-   Android `ui/HomeState.kt`), tested as pure mappings.
-3. **Fills resolve per appearance** (`Theme.Fill`), never a fixed white/grey in a view — except the QR
+1. **The apps are the colour.** App icons carry the visual interest; App Depot has one green, strongest where
+   there is something to do (the updates card, the Latest tile, the primary button).
+2. **State is a word, not just a colour**: a row ends in a version when there is nothing to say and in a word
+   otherwise (`DepotCore/HomeScreen.swift`, `CardModel.swift`, Android `ui/HomeState.kt`), tested as pure mappings.
+3. **Colours resolve per appearance** (`Theme.Palette`), never a fixed white/grey in a view — except the QR
    tile, on purpose.
-4. **Native everywhere**: system toolbar, `NavigationSplitView`, system menu, Material 3 components.
+4. **Native where it counts**: a real `NSWindow` (drag, full screen, resize), real buttons, menus, focus and
+   VoiceOver on the Mac; Material 3 components on Android.
 
 ## 2. Identity and references
 
@@ -54,33 +58,46 @@ Load-bearing ideas:
 
 | Role | Value | Where |
 |---|---|---|
-| Accent | depot green `#2E7D5B` light / `#6FCF9F` dark (dynamic `NSColor`) | `Theme.accent`; Android `GreenLight/GreenDark` |
+| Accent | depot green `#2E7D5B` light / `#6FCF9F` dark (dynamic `NSColor`) | `Theme.accent` = `Palette.primary`; Android `GreenLight/GreenDark` |
+| Mac window | background `#F7FAF8` / `#111513`, panel `#EDF2EE` / `#1A201D`, card `#EDF2EE` / `#1B211E`, well `#E1E8E3` / `#29302C`, line `#D5DDD7` / `#2B322E` | `Theme.Palette` |
+| Mac text | text `#181D1A` / `#E3E8E4`, secondary `#4A544E` / `#A9B3AC` (at least 4.7:1 on every fill it stands on), primary as text `#256B4D` / `#6FCF9F`, danger `#A4262C` / `#FF9A92` | `Theme.Palette` |
+| Mac greens | stage `#A6EFC8` / `#00512F` with `#00391F` / `#C2F5D8`; band `#CDEBD9` / `#1E3329`; burst `#8FE0B4` / `#0A6A43`; selection and tonal `#CDEBD9` / `#2F463A`; track `#B4D6C4` / `#37503F` | `Theme.Palette` |
+| Increase Contrast | text, secondary, line and primary get stronger values; cards and buttons get an outline | `Theme.Palette` (`high:`), `surface(_:in:)`, `PillButtonStyle` |
 | Android scheme | primaryContainer `#A6EFC8` / dark `#005234`, secondary `#4D6357`, tertiary `#8A5A00`, …; dynamic scheme when the setting is on | `ui/theme/Theme.kt` |
 | Android shapes | Expressive scale 8/12/16/24/32; connected groups outer 28 / inner 6 / gap 2; stage 40; hero backdrop `MaterialShapes.SoftBurst` 148, About `Cookie9Sided` 112 | `DepotTokens`, `ui/components/Expressive.kt` |
 | Spacing | xxs 2 · xs 4 · s 8 · m 12 · l 16 · xl 24 · xxl 32 | `Theme.Spacing` |
-| Radii | chip 6, icon 12, card 16 | `Theme.Radius` |
-| Sizes | row icon 40, grid icon 64, detail icon 80, grid card 176 × 196, sidebar min 320, window min 760 × 520, QR 200 | `Theme.Size` |
-| Fills | card = `controlBackgroundColor`, chip = `secondary` 14 %, separator = `separatorColor`, QR tile white / ink black | `Theme.Fill` |
-| Duration | quick 0.15 s | `Theme.Duration` |
+| Radii | joint 6 (where connected pieces meet), icon and row 12, grid tile 14, updates card and panel 18, tiles and cards 22, banner 26 | `Theme.Radius` |
+| Sizes | icons 28 row · 46 grid · 90 banner (68 narrow) on a burst of 156 (116); panel 284, row 40, field 32, segment 30, buttons 26 / 34 / 38, banner 200, history 236, progress bar 10; window 1060 × 700, min 780 × 520 | `Theme.Size` |
+| Fills | separator = `separatorColor`, QR tile white / ink black (sheets only) | `Theme.Fill` |
+| Motion | standard 0.25 s smooth, quick 0.12 s | `Theme.Motion` |
 
 ## 4. Typography
 
-System text styles: app names `.headline` (detail `.largeTitle`-ish bold), chips `.caption`,
-version lines `.callout` secondary, release notes rendered as headed bullet lists. Android: Material 3
-type scale.
+Mac: system text styles; row names `.body` medium, versions `.callout` with tabular digits, card titles `.title2`
+semibold. Four roles without a text style scale with the nearest one (`Theme.TextRole`): banner title 34 bold, **tile
+value 28 bold**, reading text and large buttons 14. A long tile value shrinks (to 55 %) rather than being cut; release
+notes never run wider than 620 pt. Android: Material 3 type scale.
 
 ## 5. Components
 
 Mac (`macos/Sources/AppDepot/UI/`):
 
-- `AppRow` (list) and grid card — icon, name, `ChipView`, version line, `PrimaryActionView`
-  (Install / Update / Open / progress bar).
-- `HomeView` — sidebar with search, platform filter "This Mac · N | All · M" (⌘1/⌘2), list or grid,
-  "N updates available" footer; toolbar actions.
-- `AppDetailView` — big icon, name + chip, tagline, `PlatformBadges` ("Also on Android · X"), Open /
-  More menu, Installed/Latest table, What's New.
-- `RemoteActionView`, `SendToPhoneSheet` (QR + Copy link), `HistoryView`, `MenuBarView`, Settings
-  panes inside app-shell's `SettingsShell`.
+- `HomeView` — the window. `AppsPanel`: Sort and ⋯ in a glass capsule level with the window buttons, `SearchField`,
+  `PlatformFilterBar` (two connected pills, ⌘1/⌘2), one-line notes (offline, what the last action came to), then
+  `AppsList`: one focus stop, arrow keys through the card and both sections (`moveSelection`), Return = the row's button.
+- `StageCard` — every pending update on green with Update all and its size ("Update · 13 MB" when only one,
+  "Updating…" when nothing is left to start, `stageButton`). `stageSplit` keeps those apps out of the list below; while
+  searching there is no card, and an update in the results keeps its Update button.
+- `AppListRow` — icon, name, and what `rowEnd` says: version, state word, percentage or a red triangle. Under the pointer
+  or the keyboard the end becomes a button (Open, Update, Send); Install is always there. `AppTile` is the same app in the
+  three-column grid, with a mark on its icon when there is something to do.
+- `ProductDetailView` — `DetailBanner` (`BurstShape`, badges, `StateChip`, `SplitButton` or `InstallProgressView` or the
+  error in words with Try again), `DetailTiles` (`detailTiles`: Installed / Latest / Download with an update, Installed /
+  Released / Size otherwise), `NotesCard`, `HistoryCard` (hidden when empty).
+- `PillButtonStyle` — every button of the window: filled (the one thing to do), tonal (in a row), quiet (Open on the
+  banner); three heights; `edge:` for the halves of a pair.
+- `InfoButton` — the (i) beside a state: why App Depot leaves an app alone. The only explanation in the window.
+- `SendToPhoneSheet` (QR + Copy link), `HistorySheet`, `MenuBarView`, Settings panes inside app-shell's `SettingsShell`.
 
 Android (`android/app/.../ui/`), Material 3 Expressive:
 
@@ -111,8 +128,10 @@ Android (`android/app/.../ui/`), Material 3 Expressive:
 
 ## 6. Layout and density
 
-Mac: `NavigationSplitView`, sidebar ≥ 320 pt, window ≥ 760 × 520; list rows ~56 pt; grid two columns
-of 176 × 196 cards. This Mac's products first, then "Other platforms".
+Mac: the panel is 284 pt wide, 8 pt from the window's edges and from the detail; window 1060 × 700, at least 780 × 520.
+Rows are 40 pt, the grid has three columns. Updates first, then "On this Mac", then "Other platforms". The detail
+scrolls as one page whose last cards reach the bottom of the window. From 640 pt of detail width the history stands
+beside What's new; narrower, it drops below and the banner's icon gets smaller.
 
 Android lays out by **window width**, never by device (`ui/Panes.kt`, `PanesTest`), like the Mac app once
 there is room:
@@ -134,12 +153,13 @@ there is room:
 
 ## 7. Depth, materials, glass
 
-System only: the window's sidebar material, toolbar glass on macOS 26, cards on
-`controlBackgroundColor`. No custom shadows or glass.
+Mac: flat fills, no shadows. Glass in one place, the capsule with Sort and ⋯ on the panel. Corners are continuous and
+concentric (updates card 18 = row 12 + 6). Android: see section 1.
 
 ## 8. Motion
 
-Mac: next to none — install progress bars, system list/navigation transitions, the 0.15 s quick duration.
+Mac: an updated app leaves the card for the list, the selection moves, the progress bar fills, the banner swaps its
+button for the bar. All of it goes through `.motion(_:)` (`Theme.Motion`), which is off with Reduce Motion. Nothing loops.
 
 Android: `MotionScheme.expressive()` springs — button corners morph on press, list items animate in
 and out (`animateItem`: an updated app leaves the stage), the stage resizes, the split button's chevron
@@ -151,8 +171,9 @@ system "Remove animations" setting (animator duration scale), the single switch.
 - Per app: Update available, Up to date, Skipped, Updates itself (Wisp), No release yet (DevKit),
   Not for Mac / Not on this phone (tablet), installing (progress), "Updating N other apps first" (self-update
   waits — App Depot always updates itself last).
-- Offline: `home-offline` snapshot (cached catalog, notice).
-- Empty search: n/a in this pass.
+- Offline: the cached list with one line under the filter; no list at all: the reason and Try again in the detail.
+- Empty search: "No apps match “…”", with Search all apps when the filter hides some.
+- Failed install: red triangle in the row, the reason and Try again in the banner.
 - Unsafe install: "This app can't be installed safely yet."
 
 ## 10. Do's and don'ts
@@ -161,6 +182,8 @@ system "Remove animations" setting (animator duration scale), the single switch.
 - Do keep App Depot's own update last in every new install path (hub rule `app-depot.md`).
 - Do load catalog icons from `.task` through `IconCache`, never in `body`.
 - Don't add colour of its own beyond depot green; let app icons be the colour.
+- Don't explain on screen: a sentence about why goes behind `InfoButton`.
+- Don't write a hex value or an opacity in a Mac view; add a `Theme.Palette` token for both appearances.
 
 **Allowed exceptions:**
 
@@ -174,10 +197,13 @@ cd macos && swift build
 APPDEPOT_SNAPSHOT=<dir> .build/debug/AppDepot
 ```
 
-Renders every screen, light and dark, from a fixture catalog with made-up installed versions; installs,
-launches and quits nothing. Files: `home-{list,grid}[-all]`, `home-offline`,
-`detail-{android-only,self-waiting,skipped,wisp}`, `menubar`, `send-to-phone`,
-`settings-{general,updates,about}`, each `-light/-dark`.
+Renders every screen, light and dark, from a fixture catalog with made-up installed versions and history; installs,
+launches and quits nothing. `APPDEPOT_SNAPSHOT_ONLY=home-busy,menubar` renders only names starting with one of these.
+Files, each `-light/-dark`: `home-{updates,busy,failed,quiet,self,self-waiting,skipped,local-build,not-installed}`,
+`home-{phone,grid,grid-marks,search,search-empty,offline-no-release,empty}`, `rows` (every way a row can
+end), the smallest window
+`home-{updates,busy,failed,phone}-min`, a large one `home-updates-wide`, Increase Contrast `home-updates-contrast`, `history`, `menubar`, `send-to-phone`,
+`settings-{general,updates,about}`.
 
 Android: build the debug APK in `android/` (Corretto 17), install the `.dev` build on the emulator
 (`emulator-5554`), `adb shell cmd uimode night no|yes`, `adb exec-out screencap -p > <file>.png`.
@@ -193,8 +219,7 @@ phone must not change).
   was not captured.
 - Android wide windows verified on 2026-12-29 on that AVD (API 36): light, dark, 850–1536 dp, upright, split at
   a third, half and two thirds. Samsung's own One UI and DeX windows were not available to test.
-- Offscreen Mac renders show list titles in the inactive-window grey; check active colours on a live
-  debug build.
-- The Mac app has no animation of its own, so no Reduce Motion handling is needed yet; add one through
-  a single switch if motion is introduced.
-- One fixed `.font(.system(size:))` in the Mac UI.
+- Mac snapshots are windows of an app that isn't active: the window buttons are grey and hover can't be shown
+  (`rows` has the buttons of a hovered row). Increase Contrast is rendered with its outlines but not its stronger colours.
+- Release notes that were wrapped by hand in plain paragraphs (Wisp's "Install") keep their line breaks (`parseReleaseNotes`,
+  the same on Android and the website).

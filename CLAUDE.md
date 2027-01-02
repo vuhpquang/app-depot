@@ -123,6 +123,7 @@ cd macos && git submodule update --init --recursive
 swift build && swift test
 SIGN_IDENTITY=- ./build.sh                                  # dev build, ad-hoc (release.sh refuses these)
 APPDEPOT_SNAPSHOT=/tmp/shots .build/debug/AppDepot          # every screen → PNG, light + dark (fixture catalog)
+APPDEPOT_SNAPSHOT_ONLY=home-busy,rows APPDEPOT_SNAPSHOT=/tmp/shots .build/debug/AppDepot   # only names starting with these
 APPDEPOT_INSTALL_ROOT=/tmp/root .build/debug/AppDepot --install-slug padlet   # DEBUG: real verified install into /tmp/root
 DRY_RUN=1 INSTALL=1 macos/scripts/release.sh X.Y.Z docs/release-notes/macos-X.Y.Z.md  # preview in /Applications, nothing released
 INSTALL=1 macos/scripts/release.sh X.Y.Z docs/release-notes/macos-X.Y.Z.md    # tag macos-vX.Y.Z, release (not Latest), install
@@ -147,24 +148,34 @@ scripts/depot-publish.sh app-depot-macos                    # from the hub, afte
   (`AppProcessControlling`) and ad-hoc bundles built in temp folders; they never touch `/Applications`.
 - Background (`Background/`): 10 s after launch, then every 6 h while auto-check is on; auto-install (off by
   default) only updates managed apps that aren't running; running ones are announced. Settings keys:
-  `appShell.updates.autoCheck/autoInstall`, `appdepot.ui.layout|sort`, `appdepot.skipped`, `appdepot.background.*`.
+  `appShell.updates.autoCheck/autoInstall`, `appdepot.ui.layout|sort|selection`, `appdepot.skipped`, `appdepot.background.*`.
   Debug runs use the `com.vuhpquang.appdepot.debug` defaults domain and support folder; DEBUG
   `APPDEPOT_PRETEND=slug=version,…` fakes installed versions.
-- Rows: `versionLine` (DepotCore/CardModel.swift) is a tested label mapping; self-updating and local-build rows show
-  `Version X` and `· Latest Y` only when the catalog is newer. Icons: `iconSource` picks the installed app's own icon
-  (`NSWorkspace.icon(forFile:)`), else the catalog `iconUrl` via `IconCache` (loaded from `.task`, never in `body`).
+- Main window (1.1.0, look in `DESIGN.md`): `UI/HomeView.swift` (the panel: tools, search, filter, updates card, list),
+  `UI/AppRow.swift` (row, grid tile, context menus), `UI/AppDetailView.swift` (banner, tiles, What's new, history),
+  `UI/Components.swift` (buttons, badges, progress), `UI/WindowChrome.swift` (no title bar of its own; an empty unified
+  toolbar makes room for the window buttons on the panel and goes away in full screen). Colours only from `Theme.Palette`,
+  movement only through `.motion(_:)`.
+- What the window shows is decided in `DepotCore/HomeScreen.swift` (`HomeScreenTests`): `stageSplit` (updates card vs list),
+  `stageButton`, `rowEnd` (version, word or button at the end of a row), `detailTiles`, `stateNote` (the (i)), `notesBody`,
+  `moveSelection` (arrow keys). `versionLine` (CardModel.swift) is the sentence VoiceOver and the grid's tooltip use.
+- Everything the window does is in the menus too: View (⌘1/⌘2, list/grid, sort), Apps (Update All ⇧⌘U, History ⌘Y),
+  Edit → Find ⌘F, Check for Updates… ⌘R.
+- Keyboard focus: the list is one focus stop and gets the focus from `.task`; `defaultFocus` sent ⌘F back to the list. In a
+  snapshot run `DepotModel`'s actions do nothing (`inert`): its rows are the real apps of this Mac.
+- Icons: `iconSource` picks the installed app's own icon (`IconCache.installedIcon`: its large version at every size, the
+  small one puts older icons on a grey plate), else the catalog `iconUrl` via `IconCache` (loaded from `.task`, never in `body`).
 - Data: SQLite history (2000) + outbox (1000) in Application Support; pairing token in the Keychain
   (`com.vuhpquang.appdepot.pairing`; debug builds keep it in their defaults domain).
 - Full catalog (0.2.0): `DepotAPI.catalogURL` has no `platform` query; `DepotModel.allApps` is every platform and
   `apps` = `localApps` (the `macos` ones). Rows, install, open, skip, uninstall, Update all, the menu bar extra and
   `BackgroundRun` only use those; `ReplaceGuard.canInstall` also refuses any non-`macos` entry (bundle ids collide:
   `app-depot-android` is `com.vuhpquang.appdepot` too). Products = `DepotCore/Products.swift` (`ProductTests`):
-  grouped by `projectSlug` (else `slug`), filter `appdepot.ui.platformFilter` (`device` default | `all`, picker
-  "This Mac · N" / "All · M" at the top of the list, ⌘1/⌘2), this Mac's products first then "Other platforms".
-  Android-only products: chip "Not for Mac", no Install, "Send to phone" (`UI/SendToPhoneSheet.swift`: CoreImage QR
+  grouped by `projectSlug` (else `slug`), filter `appdepot.ui.platformFilter` (`device` default | `all`, two
+  connected pills "This Mac · N" / "All · M", ⌘1/⌘2), this Mac's products first then "Other platforms".
+  Android-only products: "Not for Mac", no Install, "Send to phone" (`UI/SendToPhoneSheet.swift`: CoreImage QR
   of the Android `downloadUrl`, nearest-neighbour, black on a white tile; Copy link; Esc/⌘W/Done close) and
-  "Open on the web" (`vuhpquang.com/projects/<projectSlug>`). Platform badges show on rows/cards with "All" and
-  always in detail ("Also on Android · X"). Selection is the product key.
+  "Open on the web" (`vuhpquang.com/projects/<projectSlug>`). Platform badges show in the detail ("Also on Android · X"). Selection is the product key.
 - App Depot updates itself last (`InstallQueue.swift`: `planSelfUpdate`, `selfMayStart`, `selfWaitingLine`):
   Update on App Depot first queues the other available (not skipped) updates, then `InstallCoordinator.requestSelfUpdate`
   waits until no other slug is busy (an install started meanwhile goes first) before app-shell's `Updater`; its row
