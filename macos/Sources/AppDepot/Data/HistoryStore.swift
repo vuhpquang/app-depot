@@ -3,6 +3,7 @@
 // one transaction; local-only types (uninstall) never reach the outbox.
 import DepotCore
 import Foundation
+import Observation
 import OSLog
 import SQLite3
 
@@ -17,14 +18,15 @@ struct HistoryRow: Identifiable, Equatable, Sendable {
 }
 
 @MainActor
+@Observable
 final class HistoryStore: EventSink {
-    private var db: OpaquePointer?
-    private let historyCap: Int
-    private let outboxCap: Int
-    private let log = Logger(subsystem: "com.vuhpquang.appdepot", category: "history")
+    @ObservationIgnored private var db: OpaquePointer?
+    @ObservationIgnored private let historyCap: Int
+    @ObservationIgnored private let outboxCap: Int
+    @ObservationIgnored private let log = Logger(subsystem: "com.vuhpquang.appdepot", category: "history")
     /// Called after each recorded event (the app kicks an upload).
-    var onRecorded: (() -> Void)?
-    /// Bumped on every write so views can refresh.
+    @ObservationIgnored var onRecorded: (() -> Void)?
+    /// Bumped on every write; reading rows reads it too, so a view that shows history follows new entries.
     private(set) var revision = 0
 
     static var defaultPath: URL {
@@ -58,7 +60,7 @@ final class HistoryStore: EventSink {
         return true
     }
 
-    private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    @ObservationIgnored private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     private func run(_ sql: String, _ args: [Any?]) -> Bool {
         var stmt: OpaquePointer?
@@ -133,6 +135,7 @@ final class HistoryStore: EventSink {
     }
 
     func recent(limit: Int, appSlug: String? = nil) -> [HistoryRow] {
+        _ = revision
         let sql = "SELECT id, type, app_slug, from_version, to_version, message, at FROM history"
             + (appSlug != nil ? " WHERE app_slug = ?" : "") + " ORDER BY id DESC LIMIT \(limit)"
         var stmt: OpaquePointer?
