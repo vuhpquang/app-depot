@@ -8,3 +8,4 @@
 
 ## Fixes
 - Icons of some apps no longer sit on a grey plate in the list
+- After App Depot updates itself, its history shows the new version right away
